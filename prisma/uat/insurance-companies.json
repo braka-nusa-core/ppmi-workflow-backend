@@ -1,0 +1,58 @@
+{
+  "insuranceCompanies": [
+    {
+      "code": "UATINS01",
+      "name": "[UAT] PT Asuransi Contoh Samudra",
+      "address": "Jl. Contoh Raya No. 1, Jakarta (data UAT)",
+      "phone": "021-555-0101",
+      "email": "uat-underwriting01@example.test",
+      "contactPerson": "UAT Contact 01",
+      "status": "ACTIVE"
+    },
+    {
+      "code": "UATINS02",
+      "name": "[UAT] PT Asuransi Contoh Nusantara",
+      "address": "Jl. Contoh Raya No. 2, Jakarta (data UAT)",
+      "phone": "021-555-0102",
+      "email": "uat-underwriting02@example.test",
+      "contactPerson": "UAT Contact 02",
+      "status": "ACTIVE"
+    },
+    {
+      "code": "UATINS03",
+      "name": "[UAT] PT Asuransi Contoh Bahari",
+      "address": "Jl. Contoh Raya No. 3, Surabaya (data UAT)",
+      "phone": "031-555-0103",
+      "email": "uat-underwriting03@example.test",
+      "contactPerson": "UAT Contact 03",
+      "status": "ACTIVE"
+    },
+    {
+      "code": "UATINS04",
+      "name": "[UAT] PT Asuransi Contoh Pelayaran",
+      "address": "Jl. Contoh Raya No. 4, Semarang (data UAT)",
+      "phone": "024-555-0104",
+      "email": "uat-underwriting04@example.test",
+      "contactPerson": "UAT Contact 04",
+      "status": "ACTIVE"
+    },
+    {
+      "code": "UATINS05",
+      "name": "[UAT] PT Asuransi Contoh Maritim",
+      "address": "Jl. Contoh Raya No. 5, Medan (data UAT)",
+      "phone": "061-555-0105",
+      "email": "uat-underwriting05@example.test",
+      "contactPerson": "UAT Contact 05",
+      "status": "ACTIVE"
+    },
+    {
+      "code": "UATINS06",
+      "name": "[UAT] PT Asuransi Contoh Khatulistiwa",
+      "address": "Jl. Contoh Raya No. 6, Makassar (data UAT)",
+      "phone": "0411-555-0106",
+      "email": "uat-underwriting06@example.test",
+      "contactPerson": "UAT Contact 06",
+      "status": "ACTIVE"
+    }
+  ]
+}
