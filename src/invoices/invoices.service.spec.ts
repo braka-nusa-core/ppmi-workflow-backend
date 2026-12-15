@@ -443,6 +443,7 @@ describe('InvoicesService', () => {
         balanceDue: new Prisma.Decimal('43100195.25'),
         items: [],
         documents: [],
+        requestInvoice: { id: 'rfi-1', requestNumber: 'RFI-1', policy: {} },
       });
       prismaMock.incomingPayment.aggregate.mockResolvedValue({
         _sum: { amount: new Prisma.Decimal('10000000') },
@@ -457,6 +458,28 @@ describe('InvoicesService', () => {
       expect(
         prismaMock.incomingPayment.aggregate.mock.calls[0][0].where,
       ).toEqual({ invoiceId: 'inv-1', deletedAt: null, status: 'PAID' });
+    });
+
+    it('returns the policy number and period beside the request', async () => {
+      const policy = {
+        policyNumber: 'POL-1',
+        periodStart: new Date('2026-07-20'),
+        periodEnd: null,
+      };
+      prismaMock.invoice.findFirst.mockResolvedValue({
+        id: 'inv-1',
+        requestInvoice: { id: 'rfi-1', requestNumber: 'RFI-1', policy },
+      });
+      prismaMock.incomingPayment.aggregate.mockResolvedValue({
+        _sum: { amount: null },
+      });
+
+      const result = await service.get('inv-1');
+      expect(result.policy).toEqual(policy);
+      expect(result.requestInvoice).toEqual({
+        id: 'rfi-1',
+        requestNumber: 'RFI-1',
+      });
     });
 
     it('throws for a missing invoice', async () => {

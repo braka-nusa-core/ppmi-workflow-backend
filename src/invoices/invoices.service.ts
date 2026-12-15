@@ -91,10 +91,23 @@ export class InvoicesService {
           where: { deletedAt: null },
           orderBy: { createdAt: 'asc' },
         },
-        requestInvoice: { select: { id: true, requestNumber: true } },
+        requestInvoice: {
+          select: {
+            id: true,
+            requestNumber: true,
+            policy: {
+              select: {
+                policyNumber: true,
+                periodStart: true,
+                periodEnd: true,
+              },
+            },
+          },
+        },
       },
     });
     if (!invoice) throw new NotFoundException('Invoice not found');
+    const { policy, ...requestInvoice } = invoice.requestInvoice;
 
     const paid = await this.prisma.incomingPayment.aggregate({
       where: { invoiceId: id, deletedAt: null, status: 'PAID' },
@@ -107,6 +120,8 @@ export class InvoicesService {
 
     return {
       ...invoice,
+      requestInvoice,
+      policy,
       paymentSummary: {
         balanceDue: money(balanceDue),
         paidAmount: money(paidAmount),

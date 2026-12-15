@@ -83,7 +83,7 @@ Format `{NNN}/{MM}-{YY}/PPMI/FIN/{suffix}`, misalnya `007/07-26/PPMI/FIN/MC`.
 | `POST` | `/invoices/preview` | `invoice:create` | Body sama dengan create. Mengembalikan baris, total, dan terbilang. Tidak menulis. |
 | `POST` | `/request-invoices/:requestInvoiceId/invoices` | `invoice:create` | Menerbitkan invoice, status `UNPAID`. |
 | `GET` | `/invoices` | `invoice:read` | Daftar. Filter `status`, `currency`, `q` (nomor mengandung), `requestInvoiceId`, `page`, `limit`. |
-| `GET` | `/invoices/:id` | `invoice:read` | Detail: baris (urut `sortOrder`), dokumen, ringkasan pembayaran. |
+| `GET` | `/invoices/:id` | `invoice:read` | Detail: baris (urut `sortOrder`), dokumen, data polis, ringkasan pembayaran. |
 | `PATCH` | `/invoices/:id` | `invoice:update` | Mengubah invoice. |
 | `POST` | `/invoices/:id/documents` | `invoice:update` | Upload `file` (multipart) dan `documentType`. |
 | `DELETE` | `/invoices/:id/documents/:documentId` | `invoice:update` | Soft delete dokumen. |
@@ -150,6 +150,18 @@ Aturan: RFI harus `READY_FOR_INVOICE`; satu RFI hanya boleh punya satu invoice y
 ```
 
 `paidAmount` adalah jumlah incoming payment berstatus `PAID` yang belum dihapus.
+
+Respons yang sama membawa `policy` dari polis pada RFI (hanya baca):
+
+```json
+{
+  "policyNumber": "POL-001",
+  "periodStart": "2026-07-20T00:00:00.000Z",
+  "periodEnd": "2027-07-20T00:00:00.000Z"
+}
+```
+
+`periodStart` dan `periodEnd` bernilai `null` bila belum diisi di polis.
 
 ### 4.4 Update
 
