@@ -15,6 +15,7 @@ import {
   ApiBearerAuth,
   ApiOperation,
   ApiParam,
+  ApiQuery,
   ApiTags,
 } from '@nestjs/swagger';
 import { Request } from 'express';
@@ -27,6 +28,7 @@ import {
   CreateInvoiceDto,
   UpdateInvoiceDto,
   createInvoiceSchema,
+  invoiceDraftQuerySchema,
   listInvoicesQuerySchema,
   updateInvoiceSchema,
 } from './invoices.validation';
@@ -43,11 +45,23 @@ export class InvoicesController {
   @RequirePermission('invoice', 'create')
   @ApiOperation({
     summary:
-      'Prefilled invoice form for a READY_FOR_INVOICE request (not saved)',
+      'Prefilled invoice form for one vessel of a READY_FOR_INVOICE request (not saved)',
   })
   @ApiParam({ name: 'requestInvoiceId', type: String })
-  draft(@Param('requestInvoiceId') requestInvoiceId: string) {
-    return this.invoicesService.draft(requestInvoiceId);
+  @ApiQuery({
+    name: 'vesselId',
+    required: false,
+    description:
+      'Vessel to invoice; defaults to the first quotation vessel without an invoice',
+  })
+  draft(
+    @Param('requestInvoiceId') requestInvoiceId: string,
+    @Query() query: Record<string, string>,
+  ) {
+    return this.invoicesService.draft(
+      requestInvoiceId,
+      invoiceDraftQuerySchema.parse(query),
+    );
   }
 
   @Post('invoices/preview')
@@ -67,7 +81,8 @@ export class InvoicesController {
   @HttpCode(HttpStatus.CREATED)
   @RequirePermission('invoice', 'create')
   @ApiOperation({
-    summary: 'Issue the invoice of a READY_FOR_INVOICE request (status UNPAID)',
+    summary:
+      'Issue an invoice for one vessel of a READY_FOR_INVOICE request (status UNPAID)',
   })
   @ApiParam({ name: 'requestInvoiceId', type: String })
   create(
@@ -82,7 +97,8 @@ export class InvoicesController {
   @HttpCode(HttpStatus.OK)
   @RequirePermission('invoice', 'read')
   @ApiOperation({
-    summary: 'List invoices (filter by status, currency, q, requestInvoiceId)',
+    summary:
+      'List invoices (filter by status, currency, q, requestInvoiceId, vesselId)',
   })
   list(@Query() query: Record<string, string>) {
     return this.invoicesService.list(listInvoicesQuerySchema.parse(query));
@@ -92,7 +108,8 @@ export class InvoicesController {
   @HttpCode(HttpStatus.OK)
   @RequirePermission('invoice', 'read')
   @ApiOperation({
-    summary: 'Invoice detail with items, documents and payment summary',
+    summary:
+      'Invoice detail with items, documents, payment summary and installments',
   })
   @ApiParam({ name: 'id', type: String })
   get(@Param('id') id: string) {

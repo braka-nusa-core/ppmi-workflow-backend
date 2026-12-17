@@ -11,15 +11,22 @@ import {
   money,
   serializeFigures,
 } from './invoice-calculation';
+import { todayInJakarta } from './installment-schedule';
+import {
+  installmentSelect,
+  presentInstallments,
+} from './invoice-installments.service';
 import { InvoiceNumbersService } from './invoice-numbers.service';
 import {
   CreateInvoiceDto,
+  InvoiceDraftQuery,
   ListInvoicesQuery,
   UpdateInvoiceDto,
 } from './invoices.validation';
 
 type Actor = { id: string; fullname: string };
 type Currency = 'IDR' | 'USD';
+type Tx = Prisma.TransactionClient;
 
 export const DEFAULT_PAYMENT_TERM_DAYS = 14;
 export const DEFAULT_PAYMENT_DETAIL = 'FULL PAYMENT';
@@ -27,13 +34,6 @@ export const DEFAULT_PAYMENT_DETAIL = 'FULL PAYMENT';
 const DAY_MS = 24 * 60 * 60 * 1000;
 const addDays = (date: Date, days: number) =>
   new Date(date.getTime() + days * DAY_MS);
-
-// Calendar date in Jakarta (UTC+7) as UTC midnight, so "today" matches what
-// Finance sees on the wall even when the server clock runs in UTC.
-const todayInJakarta = () =>
-  new Date(
-    new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' }),
-  );
 
 const INVOICE_NUMBER_TAKEN = 'Invoice number is already used';
 const MAX_NUMBER_ATTEMPTS = 3;
@@ -45,6 +45,92 @@ const itemsInclude = {
   where: { deletedAt: null },
   orderBy: { sortOrder: 'asc' },
 } as const;
+
+const vesselMaster = {
+  select: { id: true, name: true, deletedAt: true },
+} as const;
+
+// Where the vessels of a quotation live: P&I lists them per vessel, H&M and
+// the other lines keep them as quotation objects.
+const quotationVessels = {
+  pniQuotation: {
+    select: {
+      vessels: {
+        where: { deletedAt: null },
+        orderBy: { sortOrder: 'asc' },
+        select: { name: true, vessel: vesselMaster },
+      },
+    },
+  },
+  objects: {
+    where: { deletedAt: null },
+    orderBy: { createdAt: 'asc' },
+    select: { data: true, vessel: vesselMaster },
+  },
+} as const;
+
+type VesselMaster = {
+  id: string;
+  name: string;
+  deletedAt: Date | null;
+} | null;
+
+type QuotationVessels = {
+  pniQuotation: {
+    vessels: { name: string; vessel: VesselMaster }[];
+  } | null;
+  objects: { data: unknown; vessel: VesselMaster }[];
+};
+
+/** A vessel an invoice of the request can be issued for. */
+export type VesselCandidate = { vesselId: string | null; name: string };
+
+type VesselChoice = { vesselId: string | null; vesselName: string | null };
+
+const objectName = (data: unknown) => {
+  const name = (data as { name?: unknown } | null)?.name;
+  return typeof name === 'string' && name.trim() ? name.trim() : null;
+};
+
+const sameName = (a: string | null, b: string | null) =>
+  !!a && !!b && a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/**
+ * The vessels of a quotation, in quotation order. A vessel linked to a live
+ * master record carries its id and master name; one without a link (or whose
+ * master is deleted) only carries the name typed on the quotation. The same
+ * master vessel is listed once.
+ */
+export function candidateVessels(quotation: QuotationVessels) {
+  const pni = quotation.pniQuotation?.vessels ?? [];
+  const sources =
+    pni.length > 0
+      ? pni.map((vessel) => ({ master: vessel.vessel, name: vessel.name }))
+      : quotation.objects.map((object) => ({
+          master: object.vessel,
+          name: objectName(object.data),
+        }));
+
+  const seen = new Set<string>();
+  const candidates: VesselCandidate[] = [];
+  for (const { master, name } of sources) {
+    if (master && !master.deletedAt) {
+      if (seen.has(master.id)) continue;
+      seen.add(master.id);
+      candidates.push({ vesselId: master.id, name: master.name });
+    } else if (name?.trim()) {
+      candidates.push({ vesselId: null, name: name.trim() });
+    }
+  }
+  return candidates;
+}
+
+const slotTaken = (vesselId: string | null, invoiceNumber: string) =>
+  new BadRequestException(
+    vesselId
+      ? `An invoice already exists for this vessel in this request for invoice (${invoiceNumber})`
+      : `An invoice without a vessel already exists for this request for invoice (${invoiceNumber})`,
+  );
 
 @Injectable()
 export class InvoicesService {
@@ -61,6 +147,7 @@ export class InvoicesService {
       ...(query.requestInvoiceId && {
         requestInvoiceId: query.requestInvoiceId,
       }),
+      ...(query.vesselId && { vesselId: query.vesselId }),
       ...(query.q && {
         invoiceNumber: { contains: query.q, mode: 'insensitive' },
       }),
@@ -90,6 +177,11 @@ export class InvoicesService {
         documents: {
           where: { deletedAt: null },
           orderBy: { createdAt: 'asc' },
+        },
+        installments: {
+          where: { deletedAt: null },
+          orderBy: { installmentOrder: 'asc' },
+          select: installmentSelect,
         },
         requestInvoice: {
           select: {
@@ -127,6 +219,7 @@ export class InvoicesService {
         paidAmount: money(paidAmount),
         remaining: money(balanceDue.minus(paidAmount)),
       },
+      installments: presentInstallments(invoice.installments ?? [], paidAmount),
     };
   }
 
@@ -134,9 +227,8 @@ export class InvoicesService {
     return serializeFigures(this.figures(dto.currency, dto));
   }
 
-  async draft(requestInvoiceId: string) {
+  async draft(requestInvoiceId: string, query: InvoiceDraftQuery = {}) {
     const rfi = await this.findReadyRequestInvoice(requestInvoiceId);
-    await this.assertNoInvoice(requestInvoiceId);
 
     const policy = await this.prisma.policy.findFirst({
       where: { id: rfi.policyId, deletedAt: null },
@@ -146,20 +238,7 @@ export class InvoicesService {
             client: true,
             insuranceType: true,
             cargoQuotation: true,
-            pniQuotation: {
-              include: {
-                vessels: {
-                  where: { deletedAt: null },
-                  orderBy: { sortOrder: 'asc' },
-                  take: 1,
-                },
-              },
-            },
-            objects: {
-              where: { deletedAt: null },
-              orderBy: { createdAt: 'asc' },
-              take: 1,
-            },
+            ...quotationVessels,
           },
         },
       },
@@ -167,6 +246,55 @@ export class InvoicesService {
     if (!policy) throw new NotFoundException('Policy not found');
     const quotation = policy.quotation;
     const cargo = quotation.cargoQuotation;
+
+    const candidates = candidateVessels(quotation);
+    const invoices = await this.prisma.invoice.findMany({
+      where: { requestInvoiceId, deletedAt: null },
+      select: {
+        id: true,
+        invoiceNumber: true,
+        vesselId: true,
+        vesselName: true,
+      },
+    });
+
+    // The vessel asked for, else the first vessel of the quotation that has no
+    // invoice yet, else the invoice without a vessel.
+    let choice: VesselChoice;
+    if (query.vesselId) {
+      choice = await this.linkVessel(query.vesselId, candidates);
+    } else {
+      const open = candidates.find(
+        (candidate) =>
+          candidate.vesselId &&
+          !invoices.some((invoice) => invoice.vesselId === candidate.vesselId),
+      );
+      choice = open
+        ? { vesselId: open.vesselId, vesselName: open.name }
+        : {
+            vesselId: null,
+            vesselName:
+              candidates.find((candidate) => !candidate.vesselId)?.name ?? null,
+          };
+    }
+    const taken = invoices.find(
+      (invoice) => (invoice.vesselId ?? null) === choice.vesselId,
+    );
+    if (taken) throw slotTaken(choice.vesselId, taken.invoiceNumber);
+
+    const vessels = candidates.map((candidate) => {
+      const invoice = invoices.find((row) =>
+        candidate.vesselId
+          ? row.vesselId === candidate.vesselId
+          : !row.vesselId && sameName(row.vesselName, candidate.name),
+      );
+      return {
+        vesselId: candidate.vesselId,
+        name: candidate.name,
+        invoiceId: invoice?.id ?? null,
+        invoiceNumber: invoice?.invoiceNumber ?? null,
+      };
+    });
 
     const currency: Currency =
       quotation.sumInsuredCurrency === 'USD' ? 'USD' : 'IDR';
@@ -188,15 +316,7 @@ export class InvoicesService {
       this.numbers.generate(issueDate, quotation.insuranceTypeId),
     ]);
 
-    const objectName = (quotation.objects[0]?.data as { name?: unknown } | null)
-      ?.name;
-    const description =
-      quotation.pniQuotation?.vessels[0]?.name ??
-      (typeof objectName === 'string' && objectName.trim()
-        ? objectName.trim()
-        : null) ??
-      quotation.interest ??
-      '';
+    const description = choice.vesselName ?? quotation.interest ?? '';
 
     const item: CalcItemInput = {
       description,
@@ -215,6 +335,9 @@ export class InvoicesService {
       requestInvoiceId,
       policyId: policy.id,
       quotationId: quotation.id,
+      vesselId: choice.vesselId,
+      vesselName: choice.vesselName,
+      vessels,
       invoiceNumber,
       issueDate,
       paymentTermDays: DEFAULT_PAYMENT_TERM_DAYS,
@@ -232,10 +355,15 @@ export class InvoicesService {
 
   async create(requestInvoiceId: string, dto: CreateInvoiceDto, actor: Actor) {
     const rfi = await this.findReadyRequestInvoice(requestInvoiceId);
-    await this.assertNoInvoice(requestInvoiceId);
 
     const figures = this.figures(dto.currency, dto);
     const bank = await this.findBank(dto.bankId);
+    const vessel: VesselChoice = dto.vesselId
+      ? await this.linkVessel(
+          dto.vesselId,
+          await this.candidatesOf(rfi.policyId),
+        )
+      : { vesselId: null, vesselName: dto.vesselName ?? null };
 
     // A number typed by Finance is used as is and refused when taken. A
     // generated number can lose a race with another invoice issued at the same
@@ -248,6 +376,7 @@ export class InvoicesService {
         dto,
         figures,
         bank,
+        vessel,
         actor,
       );
     }
@@ -265,6 +394,7 @@ export class InvoicesService {
           dto,
           figures,
           bank,
+          vessel,
           actor,
         );
       } catch (error) {
@@ -282,15 +412,20 @@ export class InvoicesService {
     dto: CreateInvoiceDto,
     figures: ReturnType<InvoicesService['figures']>,
     bank: Awaited<ReturnType<InvoicesService['findBank']>>,
+    vessel: VesselChoice,
     actor: Actor,
   ) {
     try {
       return await this.prisma.$transaction(async (tx) => {
+        await this.assertVesselFree(tx, requestInvoiceId, vessel.vesselId);
+
         const invoice = await tx.invoice.create({
           data: {
             requestInvoiceId,
             invoiceNumber,
             status: 'UNPAID',
+            vesselId: vessel.vesselId,
+            vesselName: vessel.vesselName,
             issueDate: dto.issueDate,
             dueDate: dto.dueDate ?? addDays(dto.issueDate, dto.paymentTermDays),
             paymentTermDays: dto.paymentTermDays,
@@ -393,8 +528,36 @@ export class InvoicesService {
       bankData = this.bankData(await this.findBank(dto.bankId));
     }
 
+    // With a vessel the printed name always follows the master; a typed name
+    // is only kept on an invoice without a vessel.
+    let vesselData: Partial<VesselChoice> = {};
+    if (dto.vesselId) {
+      vesselData = await this.linkVessel(
+        dto.vesselId,
+        await this.candidatesOf(
+          await this.policyIdOf(existing.requestInvoiceId),
+        ),
+      );
+    } else if (dto.vesselId === null) {
+      vesselData = { vesselId: null, vesselName: dto.vesselName ?? null };
+    } else if (dto.vesselName !== undefined && !existing.vesselId) {
+      vesselData = { vesselName: dto.vesselName };
+    }
+    const vesselMoves =
+      vesselData.vesselId !== undefined &&
+      vesselData.vesselId !== existing.vesselId;
+
     try {
       return await this.prisma.$transaction(async (tx) => {
+        if (vesselMoves) {
+          await this.assertVesselFree(
+            tx,
+            existing.requestInvoiceId,
+            vesselData.vesselId ?? null,
+            id,
+          );
+        }
+
         if (dto.items) {
           await tx.invoiceItem.updateMany({
             where: { invoiceId: id, deletedAt: null },
@@ -435,6 +598,7 @@ export class InvoicesService {
               signerTitle: dto.signerTitle,
             }),
             ...bankData,
+            ...vesselData,
             // Amounts are always recomputed so they match the stored items.
             ...this.amountData(figures),
           },
@@ -552,15 +716,75 @@ export class InvoicesService {
     return rfi;
   }
 
-  private async assertNoInvoice(requestInvoiceId: string) {
-    const count = await this.prisma.invoice.count({
-      where: { requestInvoiceId, deletedAt: null },
+  /**
+   * One invoice per vessel within a request, and at most one without a
+   * vessel. The row lock on the request makes two invoices issued at the same
+   * moment wait for each other, so both cannot pass the check. Must run inside
+   * the transaction that writes the invoice.
+   */
+  private async assertVesselFree(
+    tx: Tx,
+    requestInvoiceId: string,
+    vesselId: string | null,
+    exceptInvoiceId?: string,
+  ) {
+    await tx.requestInvoice.updateMany({
+      where: { id: requestInvoiceId },
+      data: { updatedAt: new Date() },
     });
-    if (count > 0) {
+    const taken = await tx.invoice.findFirst({
+      where: {
+        requestInvoiceId,
+        deletedAt: null,
+        vesselId,
+        ...(exceptInvoiceId && { id: { not: exceptInvoiceId } }),
+      },
+      select: { invoiceNumber: true },
+    });
+    if (taken) throw slotTaken(vesselId, taken.invoiceNumber);
+  }
+
+  /**
+   * The vessel must exist in the master. When the quotation lists vessels
+   * linked to the master, it must be one of them.
+   */
+  private async linkVessel(
+    vesselId: string,
+    candidates: VesselCandidate[],
+  ): Promise<VesselChoice> {
+    const vessel = await this.prisma.vessel.findFirst({
+      where: { id: vesselId, deletedAt: null },
+      select: { id: true, name: true },
+    });
+    if (!vessel) throw new BadRequestException('Vessel not found');
+
+    const linked = candidates.filter((candidate) => candidate.vesselId);
+    if (
+      linked.length > 0 &&
+      !linked.some((candidate) => candidate.vesselId === vessel.id)
+    ) {
       throw new BadRequestException(
-        'An invoice already exists for this request for invoice',
+        'Vessel is not part of the quotation of this request for invoice',
       );
     }
+    return { vesselId: vessel.id, vesselName: vessel.name };
+  }
+
+  private async candidatesOf(policyId: string) {
+    const policy = await this.prisma.policy.findFirst({
+      where: { id: policyId },
+      select: { quotation: { select: quotationVessels } },
+    });
+    return policy ? candidateVessels(policy.quotation) : [];
+  }
+
+  private async policyIdOf(requestInvoiceId: string) {
+    const rfi = await this.prisma.requestInvoice.findFirst({
+      where: { id: requestInvoiceId },
+      select: { policyId: true },
+    });
+    if (!rfi) throw new NotFoundException('Request for invoice not found');
+    return rfi.policyId;
   }
 
   private async assertNumberFree(invoiceNumber: string) {

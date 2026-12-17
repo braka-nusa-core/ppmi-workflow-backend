@@ -1,13 +1,15 @@
 # Invoices Module
 
-Modul ini membuat invoice dari Request for Invoice (RFI) yang sudah `READY_FOR_INVOICE`, menghitung angka dan terbilang di server, membuat nomor invoice, dan menyimpan dokumen invoice. Pratinjau di layar dan pencetakan dikerjakan frontend; backend memberi angka dan kalimat terbilang yang sama persis dengan yang akan disimpan.
+Modul ini membuat invoice dari Request for Invoice (RFI) yang sudah `READY_FOR_INVOICE`, menghitung angka dan terbilang di server, membuat nomor invoice, menyimpan dokumen invoice, dan mengatur jadwal cicilan invoice. **Satu invoice untuk satu kapal**: quotation dengan beberapa kapal (misalnya fleet P&I) mendapat beberapa invoice dari RFI yang sama. Pratinjau di layar dan pencetakan dikerjakan frontend; backend memberi angka dan kalimat terbilang yang sama persis dengan yang akan disimpan.
 
 Alur:
 
 ```
-RFI READY_FOR_INVOICE -> GET invoice-draft (usulan, belum disimpan)
+RFI READY_FOR_INVOICE -> GET invoice-draft[?vesselId=] (usulan untuk satu kapal, belum disimpan)
                       -> POST invoices/preview (hitung ulang saat form diubah)
                       -> POST request-invoices/:id/invoices (terbit, status UNPAID)
+                      -> ulangi untuk kapal berikutnya (satu invoice per kapal)
+Invoice -> PUT / POST generate invoices/:id/installments (jadwal cicilan, maksimal 4)
 Incoming payment (modul payments) -> status invoice UNPAID / PARTIALLY_PAID / PAID
 ```
 
@@ -79,14 +81,18 @@ Format `{NNN}/{MM}-{YY}/PPMI/FIN/{suffix}`, misalnya `007/07-26/PPMI/FIN/MC`.
 
 | Method | Endpoint | Permission | Keterangan |
 | --- | --- | --- | --- |
-| `GET` | `/request-invoices/:requestInvoiceId/invoice-draft` | `invoice:create` | Form invoice terisi otomatis. Tidak menyimpan apa pun. |
+| `GET` | `/request-invoices/:requestInvoiceId/invoice-draft` | `invoice:create` | Form invoice terisi otomatis untuk satu kapal. Query opsional `vesselId`. Tidak menyimpan apa pun. |
 | `POST` | `/invoices/preview` | `invoice:create` | Body sama dengan create. Mengembalikan baris, total, dan terbilang. Tidak menulis. |
 | `POST` | `/request-invoices/:requestInvoiceId/invoices` | `invoice:create` | Menerbitkan invoice, status `UNPAID`. |
-| `GET` | `/invoices` | `invoice:read` | Daftar. Filter `status`, `currency`, `q` (nomor mengandung), `requestInvoiceId`, `page`, `limit`. |
-| `GET` | `/invoices/:id` | `invoice:read` | Detail: baris (urut `sortOrder`), dokumen, data polis, ringkasan pembayaran. |
+| `GET` | `/invoices` | `invoice:read` | Daftar. Filter `status`, `currency`, `q` (nomor mengandung), `requestInvoiceId`, `vesselId`, `page`, `limit`. |
+| `GET` | `/invoices/:id` | `invoice:read` | Detail: baris (urut `sortOrder`), dokumen, data polis, ringkasan pembayaran, jadwal cicilan. |
 | `PATCH` | `/invoices/:id` | `invoice:update` | Mengubah invoice. |
 | `POST` | `/invoices/:id/documents` | `invoice:update` | Upload `file` (multipart) dan `documentType`. |
 | `DELETE` | `/invoices/:id/documents/:documentId` | `invoice:update` | Soft delete dokumen. |
+| `GET` | `/invoices/:id/installments` | `invoice:read` | Jadwal cicilan beserta yang sudah dibayar dan yang lewat jatuh tempo. |
+| `PUT` | `/invoices/:id/installments` | `invoice:update` | Mengganti jadwal cicilan (1-4 baris). |
+| `POST` | `/invoices/:id/installments/generate` | `invoice:update` | Mengganti jadwal dengan cicilan bulanan sama rata. |
+| `DELETE` | `/invoices/:id/installments` | `invoice:update` | Soft delete jadwal cicilan. |
 | `GET` | `/invoice-number-settings` | `invoice:read` | Suffix per jenis asuransi (default `MC`). |
 | `PUT` | `/invoice-number-settings/:insuranceTypeId` | `invoice:update` | Body `{ "suffix": "MC" }`. |
 
@@ -94,7 +100,13 @@ Format `{NNN}/{MM}-{YY}/PPMI/FIN/{suffix}`, misalnya `007/07-26/PPMI/FIN/MC`.
 
 ### 4.1 Draft
 
-Syarat: RFI `READY_FOR_INVOICE` dan belum punya invoice yang belum dihapus, kalau tidak `400`. Jalur data: RFI, Policy, Quotation (klien, jenis asuransi, cargo, P&I vessel, objek), dan peserta placement lewat `quotationId`.
+Syarat: RFI `READY_FOR_INVOICE`, dan slot kapal yang dipilih (lihat bagian 6) belum punya invoice yang belum dihapus, kalau tidak `400`. Invoice kapal lain di RFI yang sama tidak membuat draft ditolak. Jalur data: RFI, Policy, Quotation (klien, jenis asuransi, cargo, P&I vessel, objek), dan peserta placement lewat `quotationId`.
+
+Query opsional `vesselId`: kapal yang mau dibuatkan invoice. Kapal dipilih begini:
+
+1. Bila `vesselId` dikirim: kapal harus ada di master (`400 Vessel not found`) dan, bila quotation punya kapal yang tertaut ke master, harus salah satunya (`400 Vessel is not part of the quotation of this request for invoice`). Nama diambil dari master.
+2. Bila tidak dikirim: kapal pertama di quotation yang tertaut ke master dan belum punya invoice.
+3. Bila tidak ada: slot tanpa kapal (`vesselId` `null`), dengan `vesselName` nama kapal pertama quotation yang tidak tertaut ke master (atau `null`).
 
 | Field draft | Sumber |
 | --- | --- |
@@ -108,7 +120,9 @@ Syarat: RFI `READY_FOR_INVOICE` dan belum punya invoice yang belum dihapus, kala
 | `coverName` | Nama perusahaan asuransi peserta `LEADER`. |
 | `bankId` | Bank pertama yang belum dihapus dengan mata uang yang sama. |
 | `paymentDetail` | `FULL PAYMENT`. |
-| `items[0].description` | Nama kapal P&I pertama, atau `name` pada `data` objek quotation pertama, atau `quotation.interest`. |
+| `vesselId`, `vesselName` | Kapal terpilih (lihat di atas). |
+| `vessels` | Daftar kapal quotation, lihat di bawah. |
+| `items[0].description` | `vesselName` kapal terpilih, atau `quotation.interest`. |
 | `items[0].policyNumber` | Nomor polis. |
 | `items[0].voyageFrom`, `voyageTo` | Dari `CargoQuotation`. |
 | `items[0].subjectInterest` | `CargoQuotation.interestInsured`, jika kosong `quotation.interest`. |
@@ -116,6 +130,17 @@ Syarat: RFI `READY_FOR_INVOICE` dan belum punya invoice yang belum dihapus, kala
 | `items[0].sumInsured`, `rate` | Dari quotation. **Asumsi:** `quotation.rate` sudah berupa persen (misalnya `0.15`), sama dengan `InvoiceItem.rate`. Bila di data ternyata pecahan (`0.0015`), hasil salah dan harus dikoreksi di form. |
 
 Draft juga memuat `grossPremium`, `discount`, `nettPremium`, `stampDutyPolicyCost`, `balanceDue`, dan `amountInWords` hasil hitung.
+
+`vessels` berisi kapal-kapal quotation sesuai urutan quotation: dari `PniQuotation.vessels` untuk P&I, selain itu dari objek quotation (`QuotationObject`). Kapal yang tertaut ke master membawa `vesselId` dan nama master; yang tidak tertaut (atau master-nya sudah dihapus) membawa `vesselId: null` dan nama yang diketik di quotation. Kapal master yang sama hanya muncul sekali. `invoiceId` dan `invoiceNumber` terisi bila kapal itu sudah punya invoice (untuk kapal tanpa tautan: invoice tanpa kapal yang `vesselName`-nya sama, tanpa beda huruf besar kecil).
+
+```json
+"vessels": [
+  { "vesselId": "cmb1v001", "name": "KAIROS JAYA", "invoiceId": "cmb1i001", "invoiceNumber": "007/07-26/PPMI/FIN/MC" },
+  { "vesselId": "cmb1v002", "name": "DEWI SAMUDRA XXI", "invoiceId": null, "invoiceNumber": null }
+]
+```
+
+**Keterbatasan:** hanya deskripsi baris dan kapal yang mengikuti kapal terpilih. `sumInsured`, `rate`, dan semua angka draft masih dari level quotation (bukan per kapal). Untuk fleet, Finance harus menyesuaikan angka per kapal di form sebelum menerbitkan.
 
 ### 4.2 Create
 
@@ -134,8 +159,10 @@ Body `POST /request-invoices/:requestInvoiceId/invoices`:
 | `discount`, `stampDutyPolicyCost` | Tidak | Default `0`. |
 | `bankId` | Tidak | Bank harus ada. Nama, nama rekening, dan nomor rekening disalin ke invoice. |
 | `paymentDetail`, `notes`, `signerName`, `signerTitle` | Tidak | Teks cetak. |
+| `vesselId` | Tidak | Kapal di master. Boleh `null` (tanpa kapal). Lihat bagian 6. |
+| `vesselName` | Tidak | Teks bebas, hanya dipakai bila tidak ada `vesselId`. Bila ada `vesselId`, nama selalu disalin dari master dan nilai ini diabaikan. |
 
-Aturan: RFI harus `READY_FOR_INVOICE`; satu RFI hanya boleh punya satu invoice yang belum dihapus; nomor unik. Kolom lama diisi `subtotal = nettPremium`, `grandTotal = balanceDue`, `ppn` kosong. `issuedById` diisi pengguna yang menerbitkan. Ditulis ke `Log` dengan `referenceType` `INVOICE`.
+Aturan: RFI harus `READY_FOR_INVOICE`; satu invoice per kapal per RFI (bagian 6); nomor unik. Kolom lama diisi `subtotal = nettPremium`, `grandTotal = balanceDue`, `ppn` kosong. `issuedById` diisi pengguna yang menerbitkan. Ditulis ke `Log` dengan `referenceType` `INVOICE`.
 
 ### 4.3 Detail dan ringkasan pembayaran
 
@@ -163,9 +190,11 @@ Respons yang sama membawa `policy` dari polis pada RFI (hanya baca):
 
 `periodStart` dan `periodEnd` bernilai `null` bila belum diisi di polis.
 
+`installments` berisi jadwal cicilan yang sudah dihitung pembayarannya (bentuk sama dengan bagian 7), atau `[]` bila belum ada jadwal. `vesselId` dan `vesselName` ikut di detail dan daftar.
+
 ### 4.4 Update
 
-Semua field boleh dikirim sebagian. Bila `items` dikirim, semua baris lama diganti (baris lama di-soft delete). Angka dan terbilang selalu dihitung ulang dari baris dan diskon yang berlaku. `dueDate` dihitung ulang bila `issueDate` atau `paymentTermDays` berubah dan `dueDate` tidak dikirim. Mengganti `bankId` menyalin ulang data bank. **Ditolak (`400`) bila sudah ada incoming payment yang belum dihapus.**
+Semua field boleh dikirim sebagian. `vesselId` mengganti kapal (aturan sama dengan create, slot dicek dengan mengecualikan invoice ini); `vesselId: null` melepas kapal, `vesselName` lalu diisi dari body atau `null`. `vesselName` saja hanya disimpan bila invoice tidak punya kapal. Bila `items` dikirim, semua baris lama diganti (baris lama di-soft delete). Angka dan terbilang selalu dihitung ulang dari baris dan diskon yang berlaku. `dueDate` dihitung ulang bila `issueDate` atau `paymentTermDays` berubah dan `dueDate` tidak dikirim. Mengganti `bankId` menyalin ulang data bank. **Ditolak (`400`) bila sudah ada incoming payment yang belum dihapus.**
 
 ### 4.5 Dokumen
 
@@ -174,3 +203,106 @@ Semua field boleh dikirim sebagian. Bila `items` dikirim, semua baris lama digan
 ## 5. Status invoice
 
 Invoice terbit dengan status `UNPAID`. `INVOICE_ISSUED` tidak dipakai. Status berikutnya (`PARTIALLY_PAID`, `PAID`) dihitung dari incoming payment di modul payments, bukan di modul ini.
+
+## 6. Satu invoice per kapal
+
+Keputusan PPMI: satu invoice hanya untuk satu kapal, dan "Name of Vessel" di kwitansi diambil dari invoice dan harus sama dengan master kapal.
+
+- `Invoice.vesselId` menaut ke master `Vessel`; `Invoice.vesselName` adalah salinan nama saat invoice dibuat atau diubah.
+- Dengan `vesselId`: kapal harus ada di master dan belum dihapus (`400 Vessel not found`). Bila quotation punya kapal yang tertaut ke master (P&I: `PniVessel.vesselId`; H&M dan lainnya: `QuotationObject.vesselId`), `vesselId` harus salah satunya (`400 Vessel is not part of the quotation of this request for invoice`). Quotation tanpa kapal tertaut (misalnya Cargo) menerima kapal master mana pun.
+- Dalam satu RFI, di antara invoice yang belum dihapus: paling banyak satu invoice per `vesselId`, dan paling banyak satu invoice tanpa kapal. Pelanggaran ditolak `400` dengan pesan `An invoice already exists for this vessel in this request for invoice ({nomor})` atau `An invoice without a vessel already exists for this request for invoice ({nomor})`.
+- Pengecekan dilakukan di dalam transaksi penerbitan setelah baris RFI dikunci, sehingga dua permintaan bersamaan untuk kapal yang sama tidak bisa sama-sama lolos. Percobaan ulang nomor invoice (bagian 3) tetap berjalan.
+- Invoice lama (sebelum aturan ini) tidak punya kapal, jadi dianggap menempati slot tanpa kapal.
+
+## 7. Jadwal cicilan
+
+Satu invoice boleh dibayar paling banyak 4 kali (`MAX_INSTALLMENTS`), satu per bulan mulai awal periode polis; tanggal boleh diubah. Jadwal disimpan di `InvoiceInstallment`. Status tiap cicilan tidak disimpan, tetapi dihitung dari incoming payment `PAID` yang belum dihapus: uang yang sudah masuk dipakai untuk cicilan paling awal dulu (`allocateInstallments`).
+
+Respons `GET`, `PUT`, `POST generate`, dan `DELETE` sama bentuknya (contoh: jadwal 4 cicilan, hanya 2 baris pertama ditampilkan):
+
+```json
+{
+  "invoiceId": "cmb1i001",
+  "currency": "IDR",
+  "balanceDue": "43100195.25",
+  "paidAmount": "15000000.00",
+  "scheduledTotal": "43100195.25",
+  "isBalanced": true,
+  "installments": [
+    {
+      "_id": "cmb1c001",
+      "installmentOrder": 1,
+      "dueDate": "2026-07-13T00:00:00.000Z",
+      "amount": "10775048.81",
+      "notes": null,
+      "paidAmount": "10775048.81",
+      "outstanding": "0.00",
+      "status": "PAID",
+      "isOverdue": false
+    },
+    {
+      "_id": "cmb1c002",
+      "installmentOrder": 2,
+      "dueDate": "2026-08-13T00:00:00.000Z",
+      "amount": "10775048.81",
+      "notes": null,
+      "paidAmount": "4224951.19",
+      "outstanding": "6550097.62",
+      "status": "PARTIALLY_PAID",
+      "isOverdue": true
+    }
+  ]
+}
+```
+
+| Field | Arti |
+| --- | --- |
+| `balanceDue` | `balanceDue` invoice (invoice lama: `grandTotal`). `null` bila keduanya kosong. |
+| `paidAmount` | Jumlah incoming payment `PAID` yang belum dihapus. |
+| `scheduledTotal` | Jumlah `amount` jadwal yang berlaku. |
+| `isBalanced` | `true` bila `scheduledTotal` sama dengan `balanceDue`. |
+| `installments[].status` | `PAID`, `PARTIALLY_PAID`, atau `UNPAID`. |
+| `installments[].isOverdue` | Belum lunas dan `dueDate` sebelum hari ini (tanggal Asia/Jakarta). |
+
+Uang dikirim sebagai string 2 desimal.
+
+### 7.1 Mengganti jadwal
+
+`PUT /invoices/:id/installments`, body:
+
+```json
+{
+  "installments": [
+    { "dueDate": "2026-07-13", "amount": "21550097.63", "notes": "Cicilan 1" },
+    { "dueDate": "2026-08-13", "amount": "21550097.62" }
+  ]
+}
+```
+
+| Field | Wajib | Aturan |
+| --- | --- | --- |
+| `installments` | Ya | 1 sampai 4 baris. |
+| `installments[].dueDate` | Ya | Tanggal. Tidak boleh lebih awal dari baris sebelumnya (boleh sama). |
+| `installments[].amount` | Ya | Angka atau string, lebih dari 0, maksimal 2 desimal. |
+| `installments[].notes` | Tidak | Teks. |
+
+Jumlah semua `amount` harus **persis** sama dengan `balanceDue` invoice, kalau tidak `400 Installments total {x} must equal the invoice balance due {y}`. Jadwal lama di-soft delete, baris baru diberi `installmentOrder` 1..n sesuai urutan body. Boleh dilakukan walaupun sudah ada pembayaran.
+
+### 7.2 Membuat jadwal bulanan
+
+`POST /invoices/:id/installments/generate`, body `{ "count": 3, "startDate": "2026-07-13" }`.
+
+- `count` wajib, bilangan bulat 1 sampai 4.
+- `startDate` opsional. Default `periodStart` polis RFI, bila kosong `issueDate` invoice. Bila semuanya kosong, `400`.
+- `balanceDue` dibagi rata (dibulatkan ke bawah 2 desimal), sisa pembulatan masuk ke cicilan terakhir. Jatuh tempo bulanan dari `startDate`; tanggal 31 jatuh ke hari terakhir bulan yang lebih pendek.
+- Mengganti jadwal yang ada.
+
+### 7.3 Menghapus jadwal
+
+`DELETE /invoices/:id/installments` men-soft delete semua baris jadwal. Bila tidak ada jadwal, tetap `200` tanpa perubahan.
+
+### 7.4 Aturan umum
+
+- Invoice tidak ada atau sudah dihapus: `404 Invoice not found`.
+- Invoice tanpa `balanceDue` (dan tanpa `grandTotal`): `400 Invoice has no balance due, so it cannot be paid in installments` untuk `PUT` dan `generate`.
+- Semua perubahan mengunci baris invoice (kunci yang sama dengan incoming payment) dan ditulis ke `Log` dengan `referenceType` `INVOICE`, `action` `UPDATE`.

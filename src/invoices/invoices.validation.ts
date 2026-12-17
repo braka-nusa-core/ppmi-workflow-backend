@@ -1,5 +1,6 @@
 import { createZodDto } from 'nestjs-zod';
 import { z } from 'zod';
+import { MAX_INSTALLMENTS } from './installment-schedule';
 
 export const INVOICE_CURRENCIES = ['IDR', 'USD'] as const;
 export const INVOICE_STATUSES = [
@@ -58,6 +59,11 @@ const invoiceFields = {
   notes: text,
   signerName: text,
   signerTitle: text,
+  // One invoice covers one vessel. With vesselId the printed name is copied
+  // from the vessel master; vesselName is only kept when there is no vesselId.
+  // null is accepted (as sent back by the draft) and means "no vessel".
+  vesselId: z.string().trim().min(1).nullable().optional(),
+  vesselName: text,
 };
 
 export const createInvoiceSchema = z.object(invoiceFields);
@@ -78,8 +84,51 @@ export const listInvoicesQuerySchema = z.object({
   currency: z.enum(INVOICE_CURRENCIES).optional(),
   q: z.string().trim().min(1).optional(),
   requestInvoiceId: z.string().min(1).optional(),
+  vesselId: z.string().min(1).optional(),
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(200).default(50),
+});
+
+export const invoiceDraftQuerySchema = z.object({
+  vesselId: z.string().trim().min(1).optional(),
+});
+
+const positiveMoney = money.refine((value) => /[1-9]/.test(value), {
+  message: 'Must be greater than 0',
+});
+
+export const installmentInputSchema = z.object({
+  dueDate: z.coerce.date(),
+  amount: positiveMoney,
+  notes: text,
+});
+
+export const replaceInstallmentsSchema = z.object({
+  installments: z
+    .array(installmentInputSchema)
+    .min(1)
+    .max(MAX_INSTALLMENTS)
+    .superRefine((installments, ctx) => {
+      installments.forEach((installment, index) => {
+        const previous = installments[index - 1];
+        if (
+          previous &&
+          installment.dueDate.getTime() < previous.dueDate.getTime()
+        ) {
+          ctx.addIssue({
+            code: 'custom',
+            path: [index, 'dueDate'],
+            message: 'Due dates must not go back in time',
+          });
+        }
+      });
+    }),
+});
+
+export const generateInstallmentsSchema = z.object({
+  count: z.number().int().min(1).max(MAX_INSTALLMENTS),
+  // Defaults to the policy period start, else the invoice issue date.
+  startDate: z.coerce.date().optional(),
 });
 
 export const upsertInvoiceNumberSettingSchema = z.object({
@@ -103,5 +152,12 @@ export class UpsertInvoiceNumberSettingDto extends createZodDto(
 export class CreateInvoiceDocumentDto extends createZodDto(
   createInvoiceDocumentSchema,
 ) {}
+export class ReplaceInstallmentsDto extends createZodDto(
+  replaceInstallmentsSchema,
+) {}
+export class GenerateInstallmentsDto extends createZodDto(
+  generateInstallmentsSchema,
+) {}
 export type ListInvoicesQuery = z.infer<typeof listInvoicesQuerySchema>;
+export type InvoiceDraftQuery = z.infer<typeof invoiceDraftQuerySchema>;
 export type InvoiceItemInput = z.infer<typeof invoiceItemSchema>;
