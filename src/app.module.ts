@@ -28,6 +28,8 @@ import { PaymentsModule } from './payments/payments.module';
 import { ShipmentsModule } from './shipments/shipments.module';
 import { QsOptionsModule } from './qs-options/qs-options.module';
 import { QsTemplatesModule } from './qs-templates/qs-templates.module';
+import { VouchersModule } from './vouchers/vouchers.module';
+import { FinanceModule } from './finance/finance.module';
 
 @Global()
 @Module({
@@ -63,6 +65,8 @@ import { QsTemplatesModule } from './qs-templates/qs-templates.module';
     ShipmentsModule,
     QsOptionsModule,
     QsTemplatesModule,
+    VouchersModule,
+    FinanceModule,
   ],
   controllers: [AppController],
   providers: [AppService, PrismaService, StorageService],
