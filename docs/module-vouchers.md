@@ -1,0 +1,133 @@
+# Vouchers Module
+
+Modul ini mencatat voucher pembayaran yang dibuat Finance dan disetujui Head Finance.
+
+| `type` | Kegunaan | Tautan |
+| --- | --- | --- |
+| `PREMIUM_INSURED` | Payment Voucher premi dari tertanggung (klien membayar PPMI). | `invoiceId` wajib, `incomingPaymentId` opsional. |
+| `PREMIUM_INSURANCE` | Payment Voucher premi ke asuransi (PPMI membayar insurer). | `outgoingPaymentId` wajib, `outgoingInstallmentId` opsional. |
+| `GENERAL` | General Payment: semua pembayaran perusahaan lain (biaya gedung, iuran club, kewajiban lain). | Tidak boleh ada tautan. Satu-satunya jenis yang boleh punya `dueDate`. |
+
+```
+DRAFT -> WAITING_APPROVAL -> APPROVED -> (GENERAL saja) mark-paid
+  ^             |
+  |             +-> REJECTED -> (ubah) -> WAITING_APPROVAL
+  +-- ubah / hapus (DRAFT, REJECTED)
+```
+
+---
+
+## 1. Data voucher
+
+| Field | Type | Keterangan |
+| --- | --- | --- |
+| `_id` | `string` | ID voucher. |
+| `voucherNumber` | `string` | Nomor resmi Finance, unik. Format `NNN/PV-PPMI/MM/YYYY`, misalnya `037/PV-PPMI/11/2026`. |
+| `type` | `'PREMIUM_INSURED' \| 'PREMIUM_INSURANCE' \| 'GENERAL'` | Jenis voucher. |
+| `status` | `'DRAFT' \| 'WAITING_APPROVAL' \| 'APPROVED' \| 'REJECTED'` | Status. |
+| `voucherDate` | `string (ISO)` | Tanggal voucher. Menentukan bulan nomor. |
+| `dueDate` | `string \| null` | Jatuh tempo, hanya `GENERAL`. |
+| `currency` | `'IDR' \| 'USD'` | Mata uang. |
+| `amount` | `string` (decimal) | Nominal, > 0, maksimal 2 desimal. |
+| `amountInWords` | `string` | Terbilang bahasa Inggris, sama dengan invoice. Dihitung ulang setiap create/update. |
+| `description` | `string \| null` | Keterangan. Wajib untuk `GENERAL`. |
+| `payee` | `string \| null` | Penerima/pembayar. Wajib untuk `GENERAL`. |
+| `bankId`, `bankName`, `bankAccountName`, `bankAccountNumber` | `string \| null` | "Name Bank Of Account": bank perusahaan dari master Bank, disalin saat dipilih. |
+| `invoiceId`, `incomingPaymentId`, `outgoingPaymentId`, `outgoingInstallmentId` | `string \| null` | Tautan sesuai `type`. Tautan yang tidak dipakai jenisnya selalu `null`. |
+| `signedByName` | `string \| null` | "Sign for and on behalf of" (pembuat). Default nama pengguna yang membuat. |
+| `acknowledgedByName` | `string \| null` | Nama Head Operasional yang dicetak. Teks bebas, tanpa approval di sistem. |
+| `createdById` | `string \| null` | Pembuat. |
+| `submittedAt` | `string \| null` | Waktu terakhir diajukan. |
+| `approvedById`, `approvedByName`, `approvedAt` | `string \| null` | Head Finance yang menyetujui. |
+| `rejectionNotes` | `string \| null` | Alasan penolakan terakhir. Dikosongkan saat diajukan ulang. |
+| `paidAt` | `string \| null` | Tanggal dibayar (hanya `GENERAL`). |
+
+Detail dan daftar juga berisi ringkasan tautan:
+
+| Field | Isi |
+| --- | --- |
+| `invoice` | `_id`, `invoiceNumber`, `billToName`, `vesselName`, `currency`, `balanceDue`, `status` |
+| `incomingPayment` | `_id`, `receiptNumber`, `paymentDate`, `amount`, `currency`, `status` |
+| `outgoingPayment` | `_id`, `amount`, `currency`, `status`, `insurerName`, `policyNumber` |
+| `outgoingInstallment` | `_id`, `installmentOrder`, `amount`, `dueDate`, `paymentDate` (`null` = cicilan baru direncanakan) |
+
+## 2. Endpoint
+
+**Authentication:** Bearer token. Permission mengikuti resource `voucher`.
+
+| Method | Endpoint | Permission | Keterangan |
+| --- | --- | --- | --- |
+| `GET` | `/vouchers` | `voucher:read` | Daftar voucher. |
+| `GET` | `/vouchers/:id` | `voucher:read` | Detail voucher dan ringkasan tautan. |
+| `POST` | `/vouchers` | `voucher:create` | Membuat voucher `DRAFT`. |
+| `PATCH` | `/vouchers/:id` | `voucher:update` | Mengubah voucher `DRAFT`/`REJECTED`. |
+| `DELETE` | `/vouchers/:id` | `voucher:delete` | Soft delete, hanya `DRAFT`/`REJECTED`. |
+| `POST` | `/vouchers/:id/submit` | `voucher:update` | Ajukan ke Head Finance. |
+| `POST` | `/vouchers/:id/approve` | `voucher:approve` | Head Finance menyetujui. |
+| `POST` | `/vouchers/:id/reject` | `voucher:approve` | Head Finance menolak (`notes` wajib). |
+| `POST` | `/vouchers/:id/mark-paid` | `voucher:update` | Catat tanggal bayar voucher `GENERAL` yang `APPROVED`. |
+
+**Query `GET /vouchers`:** `type`, `status`, `currency`, `q` (mengandung teks di `voucherNumber`, `payee`, atau `description`, tidak peka huruf besar), `voucherDateFrom`, `voucherDateTo`, `dueDateFrom`, `dueDateTo` (batas inklusif), `invoiceId`, `outgoingPaymentId`, `page` (default `1`), `limit` (default `50`, maksimal `200`). Urutan: `voucherDate` terbaru, lalu `createdAt` terbaru. Hasil: `{ items, total, page, limit }`.
+
+## 3. Membuat dan mengubah
+
+**Body `POST /vouchers`:**
+
+```json
+{
+  "type": "GENERAL",
+  "voucherDate": "2026-11-20",
+  "dueDate": "2026-11-30",
+  "currency": "IDR",
+  "amount": "15000000",
+  "payee": "PT Graha Perkantoran",
+  "description": "Biaya service charge gedung November 2026",
+  "bankId": "clbank...bca",
+  "acknowledgedByName": "Budi Santoso"
+}
+```
+
+| Field | Wajib | Aturan |
+| --- | --- | --- |
+| `type` | ya | `PREMIUM_INSURED`, `PREMIUM_INSURANCE`, `GENERAL`. |
+| `voucherNumber` | tidak | Bila diisi dipakai apa adanya; bila sudah dipakai: `400 Voucher number is already used`. Bila kosong dibuat otomatis. |
+| `voucherDate` | tidak | Default hari ini (Asia/Jakarta). |
+| `dueDate` | tidak | Hanya `GENERAL`; jenis lain: `400 Only GENERAL vouchers can have a due date`. |
+| `currency` | tergantung | `IDR`/`USD`. Default dari tautan (lihat di bawah). Wajib untuk `GENERAL`. |
+| `amount` | tergantung | String/number, > 0, maksimal 2 desimal. Default dari tautan. Wajib untuk `GENERAL`. |
+| `payee` | tergantung | Wajib untuk `GENERAL`. Default dari tautan. |
+| `description` | tergantung | Wajib untuk `GENERAL`. |
+| `bankId` | tidak | Harus bank yang ada (`400 Bank not found`). Nama dan rekening disalin. |
+| `invoiceId`, `incomingPaymentId` | tergantung | Hanya `PREMIUM_INSURED`. |
+| `outgoingPaymentId`, `outgoingInstallmentId` | tergantung | Hanya `PREMIUM_INSURANCE`. |
+| `signedByName` | tidak | Default nama pembuat. |
+| `acknowledgedByName` | tidak | Teks bebas. |
+
+**Default dari tautan** (hanya bila field tidak dikirim):
+
+| `type` | `currency` | `amount` | `payee` |
+| --- | --- | --- | --- |
+| `PREMIUM_INSURED` | mata uang invoice | nominal incoming payment bila ada, kalau tidak `balanceDue` invoice | `billToName` invoice |
+| `PREMIUM_INSURANCE` | mata uang outgoing payment | nominal cicilan bila ada, kalau tidak nominal outgoing payment | nama perusahaan asuransi |
+
+`incomingPaymentId` harus milik invoice yang sama, `outgoingInstallmentId` harus milik outgoing payment yang sama.
+
+**Nomor otomatis:** `NNN/PV-PPMI/MM/YYYY` menurut bulan `voucherDate`. Satu urutan untuk semua jenis voucher, mulai `001` setiap bulan, voucher yang dihapus tetap dihitung. Bila nomor bentrok karena dibuat bersamaan, nomor berikutnya dicoba lagi sampai 3 kali.
+
+**`PATCH /vouchers/:id`:** semua field opsional dengan aturan yang sama. Hanya status `DRAFT` atau `REJECTED`. Voucher `REJECTED` yang diubah tetap `REJECTED` sampai diajukan ulang. Bila `type` atau tautan berubah dan `amount`/`currency`/`payee` tidak dikirim, nilainya diisi ulang dari tautan baru. Tautan atau `dueDate` lama yang tidak cocok dengan jenis baru dikosongkan otomatis. `voucherDate` yang diubah tidak mengubah nomor.
+
+## 4. Alur status
+
+| Aksi | Dari | Ke | Catatan |
+| --- | --- | --- | --- |
+| Ubah, hapus | `DRAFT`, `REJECTED` | sama / dihapus | Status lain: `400`. |
+| `submit` | `DRAFT`, `REJECTED` | `WAITING_APPROVAL` | Mengisi `submittedAt`, mengosongkan `rejectionNotes`. |
+| `approve` | `WAITING_APPROVAL` | `APPROVED` | Mengisi `approvedById`, `approvedByName`, `approvedAt`. Pembuat voucher tidak boleh menyetujui sendiri (`403`), kecuali SUPERADMIN. |
+| `reject` | `WAITING_APPROVAL` | `REJECTED` | Body `{ "notes": "..." }` wajib. |
+| `mark-paid` | `APPROVED` (`GENERAL`) | sama | Body `{ "paidAt": "2026-12-01" }`. Hanya sekali. |
+
+Setiap perubahan memakai `updateMany` yang dijaga status lama. Bila voucher berubah bersamaan: `400 Voucher changed concurrently; retry the request`. Voucher tidak ditemukan atau sudah dihapus: `404 Voucher not found`.
+
+## 5. Log
+
+Buat, ubah, hapus, submit, approve, reject, dan mark-paid dicatat di tabel `log` dengan `referenceType = VOUCHER`.
