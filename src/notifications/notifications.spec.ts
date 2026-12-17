@@ -2,9 +2,12 @@ import { NotFoundException } from '@nestjs/common';
 import { ExecutionContext } from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CronSecretGuard } from '../common/guards/cron-secret.guard';
+import { Prisma } from '../generated/prisma/client';
 import { NotificationsService } from './notifications.service';
 import { getReminderDays, reminderWindow } from './reminder.config';
 import { RemindersService } from './reminders.service';
+
+const D = (v: string | number) => new Prisma.Decimal(v);
 
 describe('reminder config', () => {
   it('defaults to 7 days and honours per-type and global overrides', () => {
@@ -21,6 +24,13 @@ describe('reminder config', () => {
     expect(
       getReminderDays('INSTALLMENT_DUE', { REMINDER_DAYS_BEFORE: 'abc' }),
     ).toBe(7);
+    expect(getReminderDays('PAYMENT_DUE', {})).toBe(7);
+    expect(
+      getReminderDays('PAYMENT_DUE', {
+        REMINDER_DAYS_BEFORE: '3',
+        REMINDER_DAYS_PAYMENT_DUE: '10',
+      }),
+    ).toBe(10);
   });
 
   it('builds a UTC window covering the whole last day', () => {
@@ -120,6 +130,10 @@ describe('RemindersService', () => {
     assignment: { findMany: emptyList() },
     organizationUnit: { findMany: emptyList() },
     user: { findMany: emptyList() },
+    invoice: { findMany: emptyList() },
+    incomingPayment: { findMany: emptyList(), groupBy: emptyList() },
+    outgoingInstallment: { findMany: emptyList() },
+    voucher: { findMany: emptyList() },
   };
   const notificationsMock = { createMany: vi.fn() };
   let service: RemindersService;
@@ -129,6 +143,7 @@ describe('RemindersService', () => {
     for (const model of Object.values(prismaMock)) {
       model.findMany.mockResolvedValue([]);
     }
+    prismaMock.incomingPayment.groupBy.mockResolvedValue([]);
     notificationsMock.createMany.mockImplementation(
       async (items: unknown[]) => items.length,
     );
@@ -248,5 +263,190 @@ describe('RemindersService', () => {
       { type: 'VESSEL_SURVEY_EXPIRING', message: 'db down' },
     ]);
     expect(result.created.FOLLOW_UP_DUE).toBe(1);
+  });
+  describe('PAYMENT_DUE', () => {
+    const now = new Date('2026-12-17T08:00:00Z');
+    const financeUsers = () => {
+      prismaMock.organizationUnit.findMany.mockResolvedValue([
+        { id: 'finance', children: [] },
+      ]);
+      prismaMock.user.findMany.mockResolvedValue([
+        { id: 'fin-1' },
+        { id: 'fin-2' },
+      ]);
+    };
+
+    it('reminds users who can update payments about an open invoice installment', async () => {
+      financeUsers();
+      prismaMock.invoice.findMany.mockResolvedValue([
+        {
+          id: 'inv-1',
+          invoiceNumber: '001/12-26/PPMI/FIN/MC',
+          billToName: 'PT Samudra',
+          vesselName: 'KAIROS JAYA',
+          currency: 'USD',
+          balanceDue: D('1000'),
+          dueDate: new Date('2026-12-01T00:00:00Z'),
+          installments: [
+            {
+              id: 'ii-1',
+              installmentOrder: 1,
+              dueDate: new Date('2026-12-01T00:00:00Z'),
+              amount: D('500'),
+            },
+            {
+              id: 'ii-2',
+              installmentOrder: 2,
+              dueDate: new Date('2026-12-20T00:00:00Z'),
+              amount: D('500'),
+            },
+          ],
+        },
+      ]);
+      prismaMock.incomingPayment.groupBy.mockResolvedValue([
+        { invoiceId: 'inv-1', _sum: { amount: D('500') } },
+      ]);
+
+      const result = await service.run(now);
+
+      expect(prismaMock.organizationUnit.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            permissions: {
+              some: {
+                permission: {
+                  resource: 'payment',
+                  action: 'update',
+                  deletedAt: null,
+                },
+              },
+            },
+          }),
+        }),
+      );
+      expect(prismaMock.invoice.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            OR: [
+              {
+                installments: {
+                  some: {
+                    deletedAt: null,
+                    dueDate: {
+                      gte: new Date('2026-12-17T00:00:00.000Z'),
+                      lt: new Date('2026-12-25T00:00:00.000Z'),
+                    },
+                  },
+                },
+              },
+              expect.anything(),
+            ],
+          }),
+        }),
+      );
+      expect(result.created.PAYMENT_DUE).toBe(2);
+      expect(notificationsMock.createMany).toHaveBeenCalledWith([
+        expect.objectContaining({
+          recipientId: 'fin-1',
+          type: 'PAYMENT_DUE',
+          title: 'Pembayaran dari tertanggung segera jatuh tempo',
+          message:
+            'Cicilan 2 invoice 001/12-26/PPMI/FIN/MC (PT Samudra) sebesar USD 500.00 jatuh tempo 2026-12-20.',
+          referenceType: 'INVOICE',
+          referenceId: 'inv-1',
+          dedupeKey: 'PAYMENT_DUE:ii-2:2026-12-20:fin-1',
+        }),
+        expect.objectContaining({
+          recipientId: 'fin-2',
+          dedupeKey: 'PAYMENT_DUE:ii-2:2026-12-20:fin-2',
+        }),
+      ]);
+    });
+
+    it('covers planned outgoing installments and open general vouchers', async () => {
+      financeUsers();
+      prismaMock.outgoingInstallment.findMany.mockResolvedValue([
+        {
+          id: 'oi-1',
+          installmentOrder: 1,
+          amount: D('250'),
+          dueDate: new Date('2026-12-18T00:00:00Z'),
+          outgoingPaymentId: 'op-1',
+          outgoingPayment: {
+            currency: 'IDR',
+            policyParticipant: {
+              insuranceCompany: { name: 'Asuransi Maju' },
+              policy: { policyNumber: 'POL-9' },
+              quotation: null,
+            },
+          },
+        },
+      ]);
+      prismaMock.voucher.findMany.mockResolvedValue([
+        {
+          id: 'v-1',
+          voucherNumber: 'VC-0001',
+          dueDate: new Date('2026-12-19T00:00:00Z'),
+          currency: 'IDR',
+          amount: D('75'),
+          payee: 'Club X',
+          description: null,
+        },
+      ]);
+
+      const result = await service.run(now);
+
+      expect(result.created.PAYMENT_DUE).toBe(4);
+      const sent = notificationsMock.createMany.mock.calls
+        .flatMap(([items]) => items)
+        .filter(
+          (n: any) => n.type === 'PAYMENT_DUE' && n.recipientId === 'fin-1',
+        );
+      expect(sent).toEqual([
+        expect.objectContaining({
+          title: 'Pembayaran ke asuransi segera jatuh tempo',
+          message:
+            'Cicilan 1 ke Asuransi Maju untuk polis POL-9 sebesar IDR 250.00 jatuh tempo 2026-12-18.',
+          referenceType: 'OUTGOING_PAYMENT',
+          referenceId: 'op-1',
+          dedupeKey: 'PAYMENT_DUE:oi-1:2026-12-18:fin-1',
+        }),
+        expect.objectContaining({
+          title: 'Pembayaran umum segera jatuh tempo',
+          message:
+            'Voucher VC-0001 kepada Club X sebesar IDR 75.00 jatuh tempo 2026-12-19.',
+          referenceType: 'VOUCHER',
+          referenceId: 'v-1',
+          dedupeKey: 'PAYMENT_DUE:v-1:2026-12-19:fin-1',
+        }),
+      ]);
+      // Recipients are looked up once per run.
+      expect(prismaMock.user.findMany).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps the other payment sources when one of them fails', async () => {
+      financeUsers();
+      prismaMock.outgoingInstallment.findMany.mockRejectedValue(
+        new Error('db down'),
+      );
+      prismaMock.voucher.findMany.mockResolvedValue([
+        {
+          id: 'v-1',
+          voucherNumber: 'VC-0001',
+          dueDate: new Date('2026-12-19T00:00:00Z'),
+          currency: 'IDR',
+          amount: D('75'),
+          payee: null,
+          description: null,
+        },
+      ]);
+
+      const result = await service.run(now);
+
+      expect(result.errors).toEqual([
+        { type: 'PAYMENT_DUE', source: 'OUTGOING', message: 'db down' },
+      ]);
+      expect(result.created.PAYMENT_DUE).toBe(2);
+    });
   });
 });

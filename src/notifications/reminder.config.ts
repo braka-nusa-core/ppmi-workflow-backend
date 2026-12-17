@@ -2,7 +2,8 @@ export type ReminderType =
   | 'VESSEL_DOCUMENT_EXPIRING'
   | 'VESSEL_SURVEY_EXPIRING'
   | 'INSTALLMENT_DUE'
-  | 'FOLLOW_UP_DUE';
+  | 'FOLLOW_UP_DUE'
+  | 'PAYMENT_DUE';
 
 // Provisional: the business has only agreed "7 days before a deadline" as an
 // example. Each type can be overridden with REMINDER_DAYS_<TYPE> (for example
