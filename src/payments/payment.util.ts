@@ -4,7 +4,13 @@ import { amountInWords } from '../common/utils/amount-in-words';
 type Decimal = Prisma.Decimal;
 const Decimal = Prisma.Decimal;
 
-export type Actor = { id: string; fullname: string };
+export type Actor = {
+  id: string;
+  fullname: string;
+  role?: 'SUPERADMIN' | 'USER';
+};
+
+export const isSuperadmin = (actor: Actor) => actor.role === 'SUPERADMIN';
 
 // Minimal slice of the transaction client these helpers need, so they can be
 // unit tested without a real database.
@@ -104,15 +110,25 @@ export async function recomputeInvoiceStatus(tx: Tx, invoiceId: string) {
   return { paid, status };
 }
 
-export async function sumInstallments(
+// Installments only count as paid once the money has left the bank, i.e. once
+// `paymentDate` is set. Without it an installment is only planned.
+export const PAID_INSTALLMENT = { paymentDate: { not: null } } as const;
+export const PLANNED_INSTALLMENT = { paymentDate: null } as const;
+
+export const isInstallmentPaid = (installment: { paymentDate?: Date | null }) =>
+  installment.paymentDate !== null && installment.paymentDate !== undefined;
+
+async function sumOutgoingInstallments(
   tx: Tx,
   outgoingPaymentId: string,
+  filter: object,
   excludeInstallmentId?: string,
 ) {
   const installments = await tx.outgoingInstallment.findMany({
     where: {
       outgoingPaymentId,
       deletedAt: null,
+      ...filter,
       ...(excludeInstallmentId && { id: { not: excludeInstallmentId } }),
     },
     select: { amount: true },
@@ -120,8 +136,40 @@ export async function sumInstallments(
   return sumDecimals(installments.map((i) => i.amount));
 }
 
-// Recomputes the outgoing payment status from its non-deleted installments.
-// Call after every outgoing payment or installment write, in the same transaction.
+/** Sum of the PAID (non-deleted) installments of an outgoing payment. */
+export function sumInstallments(
+  tx: Tx,
+  outgoingPaymentId: string,
+  excludeInstallmentId?: string,
+) {
+  return sumOutgoingInstallments(
+    tx,
+    outgoingPaymentId,
+    PAID_INSTALLMENT,
+    excludeInstallmentId,
+  );
+}
+
+/**
+ * Sum of all non-deleted installments, planned and paid. Together they may not
+ * exceed the amount of the outgoing payment.
+ */
+export function sumScheduledInstallments(
+  tx: Tx,
+  outgoingPaymentId: string,
+  excludeInstallmentId?: string,
+) {
+  return sumOutgoingInstallments(
+    tx,
+    outgoingPaymentId,
+    {},
+    excludeInstallmentId,
+  );
+}
+
+// Recomputes the outgoing payment status from its PAID installments. Planned
+// installments do not count. Call after every outgoing payment or installment
+// write, in the same transaction.
 export async function recomputeOutgoingStatus(
   tx: Tx,
   outgoingPaymentId: string,
@@ -141,6 +189,52 @@ export async function recomputeOutgoingStatus(
   return { paid, status };
 }
 
+const ROMAN_MONTHS = [
+  'I',
+  'II',
+  'III',
+  'IV',
+  'V',
+  'VI',
+  'VII',
+  'VIII',
+  'IX',
+  'X',
+  'XI',
+  'XII',
+];
+
+/** Month of the date (UTC) in Roman numerals, e.g. October is `X`. */
+export const romanMonth = (date: Date) => ROMAN_MONTHS[date.getUTCMonth()];
+
+/**
+ * The part of a receipt number after the sequence:
+ * `/{TYPECODE}-PPMI/{ROMAN_MONTH}/{YYYY}`, e.g. `/HM-PPMI/X/2026`.
+ * Uses the UTC date, like invoice numbers use the issue date.
+ */
+export function receiptNumberSuffix(typeCode: string, paymentDate: Date) {
+  return `/${typeCode.trim().toUpperCase()}-PPMI/${romanMonth(paymentDate)}/${paymentDate.getUTCFullYear()}`;
+}
+
+/**
+ * Next receipt number given the numbers already used with the same suffix.
+ * The sequence restarts every month per insurance type: `048/HM-PPMI/X/2026`.
+ */
+export function nextReceiptNumber(
+  suffix: string,
+  usedNumbers: Array<string | null | undefined>,
+) {
+  let highest = 0;
+  for (const number of usedNumbers) {
+    if (!number || !number.endsWith(suffix)) continue;
+    const sequence = number.slice(0, -suffix.length);
+    if (/^\d+$/.test(sequence)) {
+      highest = Math.max(highest, parseInt(sequence, 10));
+    }
+  }
+  return `${String(highest + 1).padStart(3, '0')}${suffix}`;
+}
+
 /**
  * Amount in words for payment documents, matching the invoice wording.
  * Null when the amount is missing or the currency is not IDR or USD.
@@ -152,4 +246,20 @@ export function paymentWords(
   if (amount === null || amount === undefined) return null;
   if (currency !== 'IDR' && currency !== 'USD') return null;
   return amountInWords(amount.toString(), currency);
+}
+
+export type UserRef = { id: string; fullname: string };
+
+/** Names of the given users by id, deleted users included. */
+export async function userRefs(
+  db: { user: { findMany: (args: any) => Promise<any[]> } },
+  ids: Array<string | null | undefined>,
+) {
+  const unique = [...new Set(ids.filter((id): id is string => !!id))];
+  if (unique.length === 0) return new Map<string, UserRef>();
+  const users: UserRef[] = await db.user.findMany({
+    where: { id: { in: unique } },
+    select: { id: true, fullname: true },
+  });
+  return new Map(users.map((user) => [user.id, user]));
 }

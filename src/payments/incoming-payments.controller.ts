@@ -31,10 +31,14 @@ import { PermissionGuard } from '../common/guards/permission.guard';
 import { ZodValidationPipe } from '../common/pipes/zod.pipe';
 import { IncomingPaymentsService } from './incoming-payments.service';
 import {
+  ApprovalReasonDto,
   CreateIncomingPaymentDto,
   UpdateIncomingPaymentDto,
+  VerifyIncomingPaymentDto,
+  approvalReasonSchema,
   createIncomingPaymentSchema,
   updateIncomingPaymentSchema,
+  verifyIncomingPaymentSchema,
 } from './payments.validation';
 
 export const MAX_PROOF_SIZE = 52_428_800;
@@ -68,6 +72,17 @@ export class IncomingPaymentsController {
     @Req() req: Request,
   ) {
     return this.service.create(invoiceId, body, this.actor(req));
+  }
+
+  @Get('incoming-payments/:id')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermission('payment', 'read')
+  @ApiOperation({
+    summary:
+      'Detail of a received payment, with verification and pending approval',
+  })
+  get(@Param('id') id: string) {
+    return this.service.get(id);
   }
 
   @Post('incoming-payments/:id/proof')
@@ -112,23 +127,56 @@ export class IncomingPaymentsController {
     return this.service.update(id, body, this.actor(req));
   }
 
+  @Post('incoming-payments/:id/verify')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermission('payment', 'approve')
+  @ApiOperation({
+    summary: 'Verify or reject a received payment (head of Finance)',
+  })
+  verify(
+    @Param('id') id: string,
+    @Body(new ZodValidationPipe(verifyIncomingPaymentSchema))
+    body: VerifyIncomingPaymentDto,
+    @Req() req: Request,
+  ) {
+    return this.service.verify(id, body, this.actor(req));
+  }
+
   @Post('incoming-payments/:id/refund')
   @HttpCode(HttpStatus.OK)
   @RequirePermission('payment', 'update')
-  @ApiOperation({ summary: 'Mark a received payment as refunded' })
-  refund(@Param('id') id: string, @Req() req: Request) {
-    return this.service.refund(id, this.actor(req));
+  @ApiOperation({
+    summary:
+      'Request a refund of a received payment; it waits for the head of Finance',
+  })
+  refund(
+    @Param('id') id: string,
+    @Body(new ZodValidationPipe(approvalReasonSchema)) body: ApprovalReasonDto,
+    @Req() req: Request,
+  ) {
+    return this.service.refund(id, body, this.actor(req));
   }
 
   @Delete('incoming-payments/:id')
   @HttpCode(HttpStatus.OK)
   @RequirePermission('payment', 'update')
-  @ApiOperation({ summary: 'Soft delete a received payment' })
-  delete(@Param('id') id: string, @Req() req: Request) {
-    return this.service.delete(id, this.actor(req));
+  @ApiOperation({
+    summary:
+      'Request deletion of a received payment (JSON body { reason }); it waits for the head of Finance',
+  })
+  delete(
+    @Param('id') id: string,
+    @Body(new ZodValidationPipe(approvalReasonSchema)) body: ApprovalReasonDto,
+    @Req() req: Request,
+  ) {
+    return this.service.delete(id, body, this.actor(req));
   }
 
   private actor(req: Request) {
-    return { id: req.credentials.sub, fullname: req.credentials.fullname };
+    return {
+      id: req.credentials.sub,
+      fullname: req.credentials.fullname,
+      role: req.credentials.role,
+    };
   }
 }

@@ -60,11 +60,79 @@ export const updateOutgoingPaymentSchema = z.object({
   notes: text.nullable().optional(),
 });
 
-export const createOutgoingInstallmentSchema = z.object({
-  amount: moneySchema,
-  paymentDate: z.coerce.date(),
-  notes: text.optional(),
+export const createOutgoingInstallmentSchema = z
+  .object({
+    amount: moneySchema,
+    // Without a payment date the installment is only planned.
+    dueDate: z.coerce.date().optional(),
+    paymentDate: z.coerce.date().optional(),
+    notes: text.optional(),
+  })
+  .refine((value) => value.dueDate || value.paymentDate, {
+    message: 'dueDate or paymentDate is required',
+    path: ['dueDate'],
+  });
+
+export const updateOutgoingInstallmentSchema = z.object({
+  amount: moneySchema.optional(),
+  dueDate: z.coerce.date().optional(),
+  notes: text.nullable().optional(),
 });
+
+export const payOutgoingInstallmentSchema = z.object({
+  paymentDate: z.coerce.date(),
+});
+
+export const verifyIncomingPaymentSchema = z
+  .object({
+    status: z.enum(['VERIFIED', 'REJECTED']),
+    notes: text.optional(),
+  })
+  .refine((value) => value.status !== 'REJECTED' || value.notes, {
+    message: 'notes is required when rejecting',
+    path: ['notes'],
+  });
+
+// Refunds and deletions of recorded payments wait for the head of Finance.
+export const approvalReasonSchema = z.object({
+  reason: text.max(2000),
+});
+
+// A planned installment is deleted at once and needs no reason.
+export const deleteOutgoingInstallmentSchema = z
+  .object({ reason: text.max(2000).optional() })
+  .optional();
+
+export const approveRequestSchema = z
+  .object({ notes: text.max(2000).optional() })
+  .optional();
+
+export const rejectRequestSchema = z.object({
+  notes: text.max(2000),
+});
+
+export const PAYMENT_APPROVAL_ACTIONS = [
+  'INCOMING_REFUND',
+  'INCOMING_DELETE',
+  'OUTGOING_INSTALLMENT_DELETE',
+] as const;
+export const APPROVAL_REQUEST_STATUSES = [
+  'PENDING',
+  'APPROVED',
+  'REJECTED',
+  'CANCELLED',
+] as const;
+
+export const listPaymentApprovalsQuerySchema = z.object({
+  status: z.enum(APPROVAL_REQUEST_STATUSES).optional(),
+  action: z.enum(PAYMENT_APPROVAL_ACTIONS).optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+});
+
+export type ListPaymentApprovalsQuery = z.infer<
+  typeof listPaymentApprovalsQuerySchema
+>;
 
 export class CreateIncomingPaymentDto extends createZodDto(
   createIncomingPaymentSchema,
@@ -81,3 +149,18 @@ export class UpdateOutgoingPaymentDto extends createZodDto(
 export class CreateOutgoingInstallmentDto extends createZodDto(
   createOutgoingInstallmentSchema,
 ) {}
+export class UpdateOutgoingInstallmentDto extends createZodDto(
+  updateOutgoingInstallmentSchema,
+) {}
+export class PayOutgoingInstallmentDto extends createZodDto(
+  payOutgoingInstallmentSchema,
+) {}
+export class VerifyIncomingPaymentDto extends createZodDto(
+  verifyIncomingPaymentSchema,
+) {}
+export class ApprovalReasonDto extends createZodDto(approvalReasonSchema) {}
+export class RejectRequestDto extends createZodDto(rejectRequestSchema) {}
+export type DeleteOutgoingInstallmentDto = z.infer<
+  typeof deleteOutgoingInstallmentSchema
+>;
+export type ApproveRequestDto = z.infer<typeof approveRequestSchema>;

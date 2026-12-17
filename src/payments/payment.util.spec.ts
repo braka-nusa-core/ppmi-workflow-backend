@@ -3,7 +3,11 @@ import { Prisma } from '../generated/prisma/client';
 import {
   computeInvoiceStatus,
   computeOutgoingStatus,
+  nextReceiptNumber,
+  receiptNumberSuffix,
   recomputeInvoiceStatus,
+  romanMonth,
+  sumScheduledInstallments,
   recomputeOutgoingStatus,
   round2,
   sumDecimals,
@@ -115,18 +119,83 @@ describe('recomputeOutgoingStatus', () => {
     [[], 'WAITING_PAYMENT'],
     [['100'], 'PARTIAL_PAYMENT'],
     [['100', '400'], 'FULLY_PAID'],
-  ])('installments %j give %s', async (amounts, expected) => {
+  ])('paid installments %j give %s', async (amounts, expected) => {
     const tx = makeTx(amounts, '500');
     await recomputeOutgoingStatus(tx, 'out-1');
 
+    // Planned installments (no payment date) do not count as paid.
     expect(tx.outgoingInstallment.findMany).toHaveBeenCalledWith({
-      where: { outgoingPaymentId: 'out-1', deletedAt: null },
+      where: {
+        outgoingPaymentId: 'out-1',
+        deletedAt: null,
+        paymentDate: { not: null },
+      },
       select: { amount: true },
     });
     expect(tx.outgoingPayment.update).toHaveBeenCalledWith({
       where: { id: 'out-1' },
       data: { status: expected },
     });
+  });
+});
+
+describe('sumScheduledInstallments', () => {
+  it('sums planned and paid installments, excluding one if asked', async () => {
+    const tx = {
+      outgoingInstallment: {
+        findMany: vi
+          .fn()
+          .mockResolvedValue([{ amount: D('100') }, { amount: D('50.5') }]),
+      },
+    } as any;
+
+    const total = await sumScheduledInstallments(tx, 'out-1', 'ins-2');
+
+    expect(total.toString()).toBe('150.5');
+    expect(tx.outgoingInstallment.findMany).toHaveBeenCalledWith({
+      where: {
+        outgoingPaymentId: 'out-1',
+        deletedAt: null,
+        id: { not: 'ins-2' },
+      },
+      select: { amount: true },
+    });
+  });
+});
+
+describe('receipt numbers', () => {
+  it('writes the month in Roman numerals from the UTC date', () => {
+    expect(romanMonth(new Date('2026-01-15T00:00:00Z'))).toBe('I');
+    expect(romanMonth(new Date('2026-10-01T00:00:00Z'))).toBe('X');
+    expect(romanMonth(new Date('2026-12-31T23:59:59Z'))).toBe('XII');
+  });
+
+  it('builds the suffix /{TYPE}-PPMI/{ROMAN}/{YYYY}', () => {
+    expect(receiptNumberSuffix('HM', new Date('2026-10-05'))).toBe(
+      '/HM-PPMI/X/2026',
+    );
+    expect(receiptNumberSuffix(' cargo ', new Date('2027-04-01'))).toBe(
+      '/CARGO-PPMI/IV/2027',
+    );
+  });
+
+  it('starts at 001 and continues after the highest number', () => {
+    const suffix = '/HM-PPMI/X/2026';
+    expect(nextReceiptNumber(suffix, [])).toBe('001/HM-PPMI/X/2026');
+    expect(
+      nextReceiptNumber(suffix, [
+        '047/HM-PPMI/X/2026',
+        '009/HM-PPMI/X/2026',
+        null,
+        // Other months, types or hand-typed formats do not count.
+        '120/HM-PPMI/IX/2026',
+        '300/CARGO-PPMI/X/2026',
+        'ABC/HM-PPMI/X/2026',
+      ]),
+    ).toBe('048/HM-PPMI/X/2026');
+    expect(nextReceiptNumber(suffix, ['999/HM-PPMI/X/2026'])).toBe(
+      '1000/HM-PPMI/X/2026',
+    );
   });
 });
 

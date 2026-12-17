@@ -37,9 +37,15 @@ import { OutgoingPaymentsService } from './outgoing-payments.service';
 import {
   CreateOutgoingInstallmentDto,
   CreateOutgoingPaymentDto,
+  DeleteOutgoingInstallmentDto,
+  PayOutgoingInstallmentDto,
+  UpdateOutgoingInstallmentDto,
   UpdateOutgoingPaymentDto,
   createOutgoingInstallmentSchema,
   createOutgoingPaymentSchema,
+  deleteOutgoingInstallmentSchema,
+  payOutgoingInstallmentSchema,
+  updateOutgoingInstallmentSchema,
   updateOutgoingPaymentSchema,
 } from './payments.validation';
 
@@ -77,7 +83,10 @@ export class OutgoingPaymentsController {
   @Patch('outgoing-payments/:id')
   @HttpCode(HttpStatus.OK)
   @RequirePermission('payment', 'update')
-  @ApiOperation({ summary: 'Update amount, currency or notes' })
+  @ApiOperation({
+    summary:
+      'Update notes; amount and currency only while no installment is paid',
+  })
   update(
     @Param('id') id: string,
     @Body(new ZodValidationPipe(updateOutgoingPaymentSchema))
@@ -87,10 +96,24 @@ export class OutgoingPaymentsController {
     return this.service.update(id, body, this.actor(req));
   }
 
+  @Delete('outgoing-payments/:id')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermission('payment', 'update')
+  @ApiOperation({
+    summary:
+      'Cancel an outgoing payment (and its planned installments) while nothing is paid',
+  })
+  cancel(@Param('id') id: string, @Req() req: Request) {
+    return this.service.cancel(id, this.actor(req));
+  }
+
   @Post('outgoing-payments/:id/installments')
   @HttpCode(HttpStatus.CREATED)
   @RequirePermission('payment', 'create')
-  @ApiOperation({ summary: 'Record a payment made to the underwriter' })
+  @ApiOperation({
+    summary:
+      'Plan an installment (dueDate) or record a payment made to the underwriter (paymentDate)',
+  })
   addInstallment(
     @Param('id') id: string,
     @Body(new ZodValidationPipe(createOutgoingInstallmentSchema))
@@ -98,6 +121,32 @@ export class OutgoingPaymentsController {
     @Req() req: Request,
   ) {
     return this.service.addInstallment(id, body, this.actor(req));
+  }
+
+  @Patch('outgoing-installments/:id')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermission('payment', 'update')
+  @ApiOperation({ summary: 'Change a planned (unpaid) installment' })
+  updateInstallment(
+    @Param('id') id: string,
+    @Body(new ZodValidationPipe(updateOutgoingInstallmentSchema))
+    body: UpdateOutgoingInstallmentDto,
+    @Req() req: Request,
+  ) {
+    return this.service.updateInstallment(id, body, this.actor(req));
+  }
+
+  @Post('outgoing-installments/:id/pay')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermission('payment', 'update')
+  @ApiOperation({ summary: 'Mark a planned installment as paid' })
+  payInstallment(
+    @Param('id') id: string,
+    @Body(new ZodValidationPipe(payOutgoingInstallmentSchema))
+    body: PayOutgoingInstallmentDto,
+    @Req() req: Request,
+  ) {
+    return this.service.payInstallment(id, body, this.actor(req));
   }
 
   @Post('outgoing-installments/:id/proof')
@@ -132,12 +181,24 @@ export class OutgoingPaymentsController {
   @Delete('outgoing-installments/:id')
   @HttpCode(HttpStatus.OK)
   @RequirePermission('payment', 'update')
-  @ApiOperation({ summary: 'Soft delete an installment' })
-  deleteInstallment(@Param('id') id: string, @Req() req: Request) {
-    return this.service.deleteInstallment(id, this.actor(req));
+  @ApiOperation({
+    summary:
+      'Delete a planned installment, or request deletion of a paid one (JSON body { reason })',
+  })
+  deleteInstallment(
+    @Param('id') id: string,
+    @Body(new ZodValidationPipe(deleteOutgoingInstallmentSchema))
+    body: DeleteOutgoingInstallmentDto,
+    @Req() req: Request,
+  ) {
+    return this.service.deleteInstallment(id, body, this.actor(req));
   }
 
   private actor(req: Request) {
-    return { id: req.credentials.sub, fullname: req.credentials.fullname };
+    return {
+      id: req.credentials.sub,
+      fullname: req.credentials.fullname,
+      role: req.credentials.role,
+    };
   }
 }
