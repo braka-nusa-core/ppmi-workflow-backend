@@ -17,8 +17,10 @@ Teknik: placement, policy, and Request for Invoice. Finance: RFI review, invoice
 - [Policies and Placement](module-policies.md)
 - [Request for Invoice](module-request-invoices.md)
 - [Invoices](module-invoices.md)
-- [Payments (incoming and outgoing)](module-payments.md)
+- [Payments (incoming, outgoing, approval)](module-payments.md)
 - [Shipments](module-shipments.md)
+- [Vouchers (Payment Voucher dan General Payment)](module-vouchers.md)
+- [Finance Monitor (jatuh tempo, laporan, antrian verifikasi)](module-finance.md)
 
 ## Shared API
 

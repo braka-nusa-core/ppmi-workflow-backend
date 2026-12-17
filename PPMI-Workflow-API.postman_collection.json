@@ -4216,18 +4216,39 @@
             "auth": {
               "type": "bearer",
               "bearer": [
-                { "key": "token", "value": "{{accessToken}}", "type": "string" }
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
               ]
             },
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/request-invoices/:requestInvoiceId/invoice-draft",
-              "host": ["{{baseUrl}}"],
-              "path": ["request-invoices", ":requestInvoiceId", "invoice-draft"],
-              "variable": [{ "key": "requestInvoiceId", "value": "" }]
+              "raw": "{{baseUrl}}/request-invoices/:requestInvoiceId/invoice-draft?vesselId=",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "request-invoices",
+                ":requestInvoiceId",
+                "invoice-draft"
+              ],
+              "query": [
+                {
+                  "key": "vesselId",
+                  "value": ""
+                }
+              ],
+              "variable": [
+                {
+                  "key": "requestInvoiceId",
+                  "value": ""
+                }
+              ]
             },
-            "description": "Prefilled form for a READY_FOR_INVOICE RFI. Nothing is saved."
+            "description": "Draft per vessel. Leave vesselId empty to let the server pick the first linked vessel without an invoice; data.vessels lists every vessel of the quotation and its invoice."
           }
         },
         {
@@ -4259,20 +4280,40 @@
             "auth": {
               "type": "bearer",
               "bearer": [
-                { "key": "token", "value": "{{accessToken}}", "type": "string" }
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
               ]
             },
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "url": {
               "raw": "{{baseUrl}}/request-invoices/:requestInvoiceId/invoices",
-              "host": ["{{baseUrl}}"],
-              "path": ["request-invoices", ":requestInvoiceId", "invoices"],
-              "variable": [{ "key": "requestInvoiceId", "value": "" }]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "request-invoices",
+                ":requestInvoiceId",
+                "invoices"
+              ],
+              "variable": [
+                {
+                  "key": "requestInvoiceId",
+                  "value": ""
+                }
+              ]
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"invoiceNumber\": \"\",\n  \"currency\": \"IDR\",\n  \"issueDate\": \"2026-07-20\",\n  \"paymentTermDays\": 14,\n  \"insuranceTypeLabel\": \"CARGO\",\n  \"billToName\": \"PT Example Client\",\n  \"billToAddress\": \"Jl. Example No. 1, Jakarta\",\n  \"coverName\": \"Leader insurer name\",\n  \"items\": [\n    {\n      \"description\": \"VESSEL NAME\",\n      \"policyNumber\": \"POLICY-NUMBER\",\n      \"voyageFrom\": \"Tanjung Perak\",\n      \"voyageTo\": \"Berau\",\n      \"subjectInterest\": \"As Per List\",\n      \"sailingStart\": \"2026-07-13\",\n      \"sailingEnd\": \"2026-08-13\",\n      \"sumInsured\": 28633463500,\n      \"rate\": 0.15\n    }\n  ],\n  \"discount\": 0,\n  \"stampDutyPolicyCost\": 150000,\n  \"bankId\": \"\",\n  \"paymentDetail\": \"FULL PAYMENT\",\n  \"notes\": \"The amount is not tax include, please pay for full payment.\",\n  \"signerName\": \"\",\n  \"signerTitle\": \"Head Finance\"\n}"
+              "raw": "{\n  \"vesselId\": \"\",\n  \"invoiceNumber\": \"\",\n  \"currency\": \"IDR\",\n  \"issueDate\": \"2026-07-20\",\n  \"paymentTermDays\": 14,\n  \"insuranceTypeLabel\": \"CARGO\",\n  \"billToName\": \"PT Example Client\",\n  \"billToAddress\": \"Jl. Example No. 1, Jakarta\",\n  \"coverName\": \"Leader insurer name\",\n  \"items\": [\n    {\n      \"description\": \"VESSEL NAME\",\n      \"policyNumber\": \"POLICY-NUMBER\",\n      \"voyageFrom\": \"Tanjung Perak\",\n      \"voyageTo\": \"Berau\",\n      \"subjectInterest\": \"As Per List\",\n      \"sailingStart\": \"2026-07-13\",\n      \"sailingEnd\": \"2026-08-13\",\n      \"sumInsured\": 28633463500,\n      \"rate\": 0.15\n    }\n  ],\n  \"discount\": 0,\n  \"stampDutyPolicyCost\": 150000,\n  \"bankId\": \"\",\n  \"paymentDetail\": \"FULL PAYMENT\",\n  \"notes\": \"The amount is not tax include, please pay for full payment.\",\n  \"signerName\": \"\",\n  \"signerTitle\": \"Head Finance\"\n}"
             },
             "description": "invoiceNumber empty = generated. Totals and words are always recomputed by the server."
           }
@@ -4428,6 +4469,161 @@
             "body": { "mode": "raw", "raw": "{\n  \"suffix\": \"MC\"\n}" },
             "description": "Default suffix is MC; its meaning is not confirmed yet."
           }
+        },
+        {
+          "name": "Get Invoice Installments",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/invoices/:id/installments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "invoices",
+                ":id",
+                "installments"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Replace Invoice Installments",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/invoices/:id/installments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "invoices",
+                ":id",
+                "installments"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"installments\": [\n    {\n      \"dueDate\": \"2026-07-13\",\n      \"amount\": \"21550097.63\",\n      \"notes\": \"Installment 1\"\n    },\n    {\n      \"dueDate\": \"2026-08-13\",\n      \"amount\": \"21550097.62\"\n    }\n  ]\n}"
+            }
+          }
+        },
+        {
+          "name": "Generate Invoice Installments",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/invoices/:id/installments/generate",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "invoices",
+                ":id",
+                "installments",
+                "generate"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"count\": 4,\n  \"startDate\": null\n}"
+            }
+          }
+        },
+        {
+          "name": "Delete Invoice Installments",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/invoices/:id/installments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "invoices",
+                ":id",
+                "installments"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            }
+          }
         }
       ]
     },
@@ -4525,17 +4721,42 @@
             "auth": {
               "type": "bearer",
               "bearer": [
-                { "key": "token", "value": "{{accessToken}}", "type": "string" }
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
               ]
             },
             "method": "POST",
-            "header": [],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "url": {
               "raw": "{{baseUrl}}/incoming-payments/:id/refund",
-              "host": ["{{baseUrl}}"],
-              "path": ["incoming-payments", ":id", "refund"],
-              "variable": [{ "key": "id", "value": "" }]
-            }
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "incoming-payments",
+                ":id",
+                "refund"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Client paid twice\"\n}"
+            },
+            "description": "Creates an approval request; the head of Finance approves it in Payment Approvals."
           }
         },
         {
@@ -4544,17 +4765,41 @@
             "auth": {
               "type": "bearer",
               "bearer": [
-                { "key": "token", "value": "{{accessToken}}", "type": "string" }
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
               ]
             },
             "method": "DELETE",
-            "header": [],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "url": {
               "raw": "{{baseUrl}}/incoming-payments/:id",
-              "host": ["{{baseUrl}}"],
-              "path": ["incoming-payments", ":id"],
-              "variable": [{ "key": "id", "value": "" }]
-            }
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "incoming-payments",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Recorded on the wrong invoice\"\n}"
+            },
+            "description": "Creates an approval request; the head of Finance approves it in Payment Approvals."
           }
         },
         {
@@ -4626,20 +4871,40 @@
             "auth": {
               "type": "bearer",
               "bearer": [
-                { "key": "token", "value": "{{accessToken}}", "type": "string" }
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
               ]
             },
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "url": {
               "raw": "{{baseUrl}}/outgoing-payments/:id/installments",
-              "host": ["{{baseUrl}}"],
-              "path": ["outgoing-payments", ":id", "installments"],
-              "variable": [{ "key": "id", "value": "" }]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "outgoing-payments",
+                ":id",
+                "installments"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"amount\": 0,\n  \"paymentDate\": \"2026-08-05\",\n  \"notes\": \"\"\n}"
+              "raw": "{\n  \"amount\": 25000000,\n  \"dueDate\": \"2027-01-10\",\n  \"paymentDate\": null,\n  \"notes\": \"Leave paymentDate empty to plan the installment\"\n}"
             }
           }
         },
@@ -4672,16 +4937,234 @@
             "auth": {
               "type": "bearer",
               "bearer": [
-                { "key": "token", "value": "{{accessToken}}", "type": "string" }
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/outgoing-installments/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "outgoing-installments",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Needed only for a paid installment\"\n}"
+            },
+            "description": "A planned installment is deleted at once. A paid installment needs a reason and creates an approval request."
+          }
+        },
+        {
+          "name": "Get Incoming Payment",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/incoming-payments/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "incoming-payments",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Verify Incoming Payment",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/incoming-payments/:id/verify",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "incoming-payments",
+                ":id",
+                "verify"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"VERIFIED\",\n  \"notes\": null\n}"
+            }
+          }
+        },
+        {
+          "name": "Cancel Outgoing Payment",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
               ]
             },
             "method": "DELETE",
             "header": [],
             "url": {
+              "raw": "{{baseUrl}}/outgoing-payments/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "outgoing-payments",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Update Outgoing Installment",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
               "raw": "{{baseUrl}}/outgoing-installments/:id",
-              "host": ["{{baseUrl}}"],
-              "path": ["outgoing-installments", ":id"],
-              "variable": [{ "key": "id", "value": "" }]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "outgoing-installments",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": 25000000,\n  \"dueDate\": \"2027-01-15\",\n  \"notes\": null\n}"
+            }
+          }
+        },
+        {
+          "name": "Pay Outgoing Installment",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/outgoing-installments/:id/pay",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "outgoing-installments",
+                ":id",
+                "pay"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"paymentDate\": \"2027-01-14\"\n}"
             }
           }
         }
@@ -4734,25 +5217,45 @@
           }
         },
         {
-          "name": "Create Shipment",
+          "name": "Create Shipment for One Invoice",
           "request": {
             "auth": {
               "type": "bearer",
               "bearer": [
-                { "key": "token", "value": "{{accessToken}}", "type": "string" }
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
               ]
             },
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "url": {
               "raw": "{{baseUrl}}/invoices/:invoiceId/shipments",
-              "host": ["{{baseUrl}}"],
-              "path": ["invoices", ":invoiceId", "shipments"],
-              "variable": [{ "key": "invoiceId", "value": "" }]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "invoices",
+                ":invoiceId",
+                "shipments"
+              ],
+              "variable": [
+                {
+                  "key": "invoiceId",
+                  "value": ""
+                }
+              ]
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"courier\": \"JNE\",\n  \"trackingNumber\": \"\",\n  \"shipmentDate\": \"2026-08-02\",\n  \"receiver\": \"\",\n  \"notes\": \"\"\n}"
+              "raw": "{\n  \"courier\": \"JNE\",\n  \"trackingNumber\": \"\",\n  \"shipmentDate\": \"2026-08-02\",\n  \"receiver\": \"\",\n  \"notes\": \"\",\n  \"receiverAddress\": \"Jl. Jend. Sudirman Kav. 1, Jakarta\"\n}"
             },
             "description": "trackingNumber is the courier receipt (resi)."
           }
@@ -4864,6 +5367,123 @@
               "variable": [
                 { "key": "id", "value": "" },
                 { "key": "documentId", "value": "" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Create Shipment with Invoices",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/shipments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "shipments"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"invoiceIds\": [\n    \"\",\n    \"\"\n  ],\n  \"courier\": \"JNE\",\n  \"trackingNumber\": \"JNE123456789\",\n  \"shipmentDate\": \"2026-12-17\",\n  \"receiver\": \"Budi Santoso\",\n  \"receiverAddress\": \"Jl. Jend. Sudirman Kav. 1, Jakarta\",\n  \"notes\": \"Urgent\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Add Invoices to Shipment",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/shipments/:id/invoices",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "shipments",
+                ":id",
+                "invoices"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"invoiceIds\": [\n    \"\"\n  ]\n}"
+            }
+          }
+        },
+        {
+          "name": "Remove Invoice from Shipment",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/shipments/:id/invoices/:invoiceId",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "shipments",
+                ":id",
+                "invoices",
+                ":invoiceId"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                },
+                {
+                  "key": "invoiceId",
+                  "value": ""
+                }
               ]
             }
           }
@@ -5083,6 +5703,755 @@
               "host": ["{{baseUrl}}"],
               "path": ["qs-templates", ":id"],
               "variable": [{ "key": "id", "value": "" }]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Payment Approvals",
+      "item": [
+        {
+          "name": "List Payment Approvals",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/payment-approvals?status=PENDING&action=&page=1&limit=50",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payment-approvals"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "PENDING"
+                },
+                {
+                  "key": "action",
+                  "value": ""
+                },
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "50"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Payment Approval",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/payment-approvals/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payment-approvals",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Approve Payment Request",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/payment-approvals/:id/approve",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payment-approvals",
+                ":id",
+                "approve"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"notes\": null\n}"
+            }
+          }
+        },
+        {
+          "name": "Reject Payment Request",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/payment-approvals/:id/reject",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payment-approvals",
+                ":id",
+                "reject"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"notes\": \"Reason for rejecting\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Cancel Payment Request",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/payment-approvals/:id/cancel",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payment-approvals",
+                ":id",
+                "cancel"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Vouchers",
+      "item": [
+        {
+          "name": "List Vouchers",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/vouchers?type=&status=&q=&page=1&limit=50",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "vouchers"
+              ],
+              "query": [
+                {
+                  "key": "type",
+                  "value": ""
+                },
+                {
+                  "key": "status",
+                  "value": ""
+                },
+                {
+                  "key": "q",
+                  "value": ""
+                },
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "50"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Voucher",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/vouchers/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "vouchers",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Create General Voucher",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/vouchers",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "vouchers"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"GENERAL\",\n  \"voucherDate\": \"2026-12-17\",\n  \"dueDate\": \"2026-12-31\",\n  \"currency\": \"IDR\",\n  \"amount\": \"15000000\",\n  \"payee\": \"PT Graha Perkantoran\",\n  \"description\": \"Building service charge December 2026\",\n  \"bankId\": \"\",\n  \"acknowledgedByName\": \"Head Operasional\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Create Premium Voucher (Insured)",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/vouchers",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "vouchers"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"PREMIUM_INSURED\",\n  \"invoiceId\": \"\",\n  \"incomingPaymentId\": \"\",\n  \"bankId\": \"\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Create Premium Voucher (Insurance)",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/vouchers",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "vouchers"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"PREMIUM_INSURANCE\",\n  \"outgoingPaymentId\": \"\",\n  \"outgoingInstallmentId\": \"\",\n  \"bankId\": \"\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Update Voucher",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/vouchers/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "vouchers",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"description\": \"Updated description\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Delete Voucher",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/vouchers/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "vouchers",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Submit Voucher",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/vouchers/:id/submit",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "vouchers",
+                ":id",
+                "submit"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Approve Voucher",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/vouchers/:id/approve",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "vouchers",
+                ":id",
+                "approve"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Reject Voucher",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/vouchers/:id/reject",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "vouchers",
+                ":id",
+                "reject"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"notes\": \"Amount does not match the transfer\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Mark General Voucher Paid",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/vouchers/:id/mark-paid",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "vouchers",
+                ":id",
+                "mark-paid"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"paidAt\": \"2026-12-20\"\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Finance Monitor",
+      "item": [
+        {
+          "name": "List Due Payments",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/finance/due-payments?status=ALL&kind=&from=&to=&page=1&limit=50",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "finance",
+                "due-payments"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "ALL"
+                },
+                {
+                  "key": "kind",
+                  "value": ""
+                },
+                {
+                  "key": "from",
+                  "value": ""
+                },
+                {
+                  "key": "to",
+                  "value": ""
+                },
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "50"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Payment Report",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/finance/reports/payments?from=2026-12-01&to=2026-12-31&groupBy=week",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "finance",
+                "reports",
+                "payments"
+              ],
+              "query": [
+                {
+                  "key": "from",
+                  "value": "2026-12-01"
+                },
+                {
+                  "key": "to",
+                  "value": "2026-12-31"
+                },
+                {
+                  "key": "groupBy",
+                  "value": "week"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Verification Queue",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/finance/verification-queue",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "finance",
+                "verification-queue"
+              ]
             }
           }
         }
