@@ -65,6 +65,18 @@ async function main() {
     },
   });
 
+  // Approves refunds, deletions, vouchers and verifies payments. As a child of
+  // the Finance division it also has every Finance permission.
+  const headFinance = await prisma.organizationUnit.upsert({
+    where: { name_type: { name: 'Head Finance', type: 'DEPARTMENT' } },
+    update: { parentId: finance.id, deletedAt: null },
+    create: {
+      name: 'Head Finance',
+      type: 'DEPARTMENT',
+      parentId: finance.id,
+    },
+  });
+
   const qsPermissions = [
     { action: 'read', description: 'View quotation slips' },
     { action: 'create', description: 'Create quotation slips' },
@@ -321,6 +333,7 @@ async function main() {
     actions: string[];
     teknik: string[];
     finance: string[];
+    headFinance?: string[];
   }[] = [
     {
       resource: 'insurance-company',
@@ -354,9 +367,17 @@ async function main() {
     },
     {
       resource: 'payment',
-      actions: ['read', 'create', 'update'],
+      actions: ['read', 'create', 'update', 'approve'],
       teknik: [],
       finance: ['read', 'create', 'update'],
+      headFinance: ['approve'],
+    },
+    {
+      resource: 'voucher',
+      actions: ['read', 'create', 'update', 'delete', 'approve'],
+      teknik: [],
+      finance: ['read', 'create', 'update', 'delete'],
+      headFinance: ['approve'],
     },
     {
       resource: 'shipment',
@@ -393,6 +414,7 @@ async function main() {
       const units = [
         ...(group.teknik.includes(action) ? [teknik.id] : []),
         ...(group.finance.includes(action) ? [finance.id] : []),
+        ...(group.headFinance?.includes(action) ? [headFinance.id] : []),
       ];
       await prisma.organizationUnitPermission.createMany({
         data: units.map((organizationUnitId) => ({
@@ -468,6 +490,12 @@ async function main() {
       email: 'finance.user1@ppmi.com',
       role: 'USER' as const,
       organizationUnitId: financeDepartment.id,
+    },
+    {
+      fullname: 'Head Finance',
+      email: 'head.finance@ppmi.com',
+      role: 'USER' as const,
+      organizationUnitId: headFinance.id,
     },
   ];
 

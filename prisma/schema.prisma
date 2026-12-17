@@ -56,6 +56,7 @@ enum LogReferenceType {
   ASSIGNMENT
   MEETING
   FOLLOW_UP
+  VOUCHER
 }
 
 enum QuotationStatus {
@@ -211,6 +212,38 @@ enum ShipmentStatus {
   COMPLETED
 }
 
+enum PaymentVerificationStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
+enum PaymentApprovalAction {
+  INCOMING_REFUND
+  INCOMING_DELETE
+  OUTGOING_INSTALLMENT_DELETE
+}
+
+enum ApprovalRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+enum VoucherType {
+  PREMIUM_INSURED
+  PREMIUM_INSURANCE
+  GENERAL
+}
+
+enum VoucherStatus {
+  DRAFT
+  WAITING_APPROVAL
+  APPROVED
+  REJECTED
+}
+
 model OrganizationUnit {
   id       String  @id @default(cuid()) @map("_id")
   parentId String?
@@ -357,6 +390,7 @@ model Bank {
 
   incomingPayments IncomingPayment[]
   invoices         Invoice[]
+  vouchers         Voucher[]
 
   @@index([deletedAt])
   @@map("bank")
@@ -1287,6 +1321,9 @@ model Invoice {
   signerName          String?
   signerTitle         String?
   issuedById          String?
+  // One invoice covers one vessel. The name is copied from the vessel master.
+  vesselId            String?
+  vesselName          String?
 
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
@@ -1294,13 +1331,17 @@ model Invoice {
 
   requestInvoice RequestInvoice @relation(fields: [requestInvoiceId], references: [id])
 
-  bank             Bank?             @relation(fields: [bankId], references: [id])
+  bank             Bank?                @relation(fields: [bankId], references: [id])
+  vessel           Vessel?              @relation(fields: [vesselId], references: [id])
   items            InvoiceItem[]
   documents        InvoiceDocument[]
   incomingPayments IncomingPayment[]
-  shipments        Shipment[]
+  installments     InvoiceInstallment[]
+  shipments        ShipmentInvoice[]
+  vouchers         Voucher[]
 
   @@index([requestInvoiceId])
+  @@index([vesselId])
   @@index([status])
   @@index([deletedAt])
   @@map("invoice")
@@ -1331,12 +1372,18 @@ model IncomingPayment {
   amount            Decimal?              @db.Decimal(15, 2)
   paymentMethod     String?
   bankId            String?
-  receiptNumber     String?
+  receiptNumber     String?               @unique
   proofOfPaymentUrl String?
   status            IncomingPaymentStatus
   currency          String?
   notes             String?               @db.Text
   recordedById      String?
+
+  // Checked by the head of Finance; separate from the invoice status.
+  verificationStatus PaymentVerificationStatus @default(PENDING)
+  verifiedById       String?
+  verifiedAt         DateTime?
+  verificationNotes  String?                   @db.Text
 
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
@@ -1345,7 +1392,8 @@ model IncomingPayment {
   invoice Invoice @relation(fields: [invoiceId], references: [id])
   bank    Bank?   @relation(fields: [bankId], references: [id])
 
-  installments IncomingPaymentInstallment[]
+  approvalRequests PaymentApprovalRequest[]
+  vouchers         Voucher[]
 
   @@index([invoiceId])
   @@index([bankId])
@@ -1353,24 +1401,106 @@ model IncomingPayment {
   @@map("incoming_payment")
 }
 
-model IncomingPaymentInstallment {
-  id                String    @id @default(cuid()) @map("_id")
-  incomingPaymentId String
-  installmentOrder  Int?
-  amount            Decimal?  @db.Decimal(15, 2)
-  dueDate           DateTime?
-  paymentDate       DateTime?
-  proofOfPaymentUrl String?
+// Planned due dates of an invoice (at most 4). Which ones are paid is worked
+// out from the PAID incoming payments, oldest installment first.
+model InvoiceInstallment {
+  id               String   @id @default(cuid()) @map("_id")
+  invoiceId        String
+  installmentOrder Int
+  dueDate          DateTime
+  amount           Decimal  @db.Decimal(18, 2)
+  notes            String?  @db.Text
 
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
   deletedAt DateTime?
 
-  incomingPayment IncomingPayment @relation(fields: [incomingPaymentId], references: [id])
+  invoice Invoice @relation(fields: [invoiceId], references: [id])
 
-  @@index([incomingPaymentId])
+  @@index([invoiceId])
+  @@index([dueDate])
   @@index([deletedAt])
-  @@map("incoming_payment_installment")
+  @@map("invoice_installment")
+}
+
+// Refunds and deletions of recorded payments wait for the head of Finance.
+model PaymentApprovalRequest {
+  id                    String                @id @default(cuid()) @map("_id")
+  action                PaymentApprovalAction
+  status                ApprovalRequestStatus @default(PENDING)
+  incomingPaymentId     String?
+  outgoingInstallmentId String?
+  reason                String                @db.Text
+  requestedById         String
+  decidedById           String?
+  decidedAt             DateTime?
+  decisionNotes         String?               @db.Text
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  incomingPayment     IncomingPayment?     @relation(fields: [incomingPaymentId], references: [id])
+  outgoingInstallment OutgoingInstallment? @relation(fields: [outgoingInstallmentId], references: [id])
+
+  @@index([status])
+  @@index([incomingPaymentId])
+  @@index([outgoingInstallmentId])
+  @@map("payment_approval_request")
+}
+
+model Voucher {
+  id            String        @id @default(cuid()) @map("_id")
+  voucherNumber String        @unique
+  type          VoucherType
+  status        VoucherStatus @default(DRAFT)
+  voucherDate   DateTime
+  // Only general payments have their own due date.
+  dueDate       DateTime?
+  currency      String
+  amount        Decimal       @db.Decimal(18, 2)
+  amountInWords String?       @db.Text
+  description   String?       @db.Text
+  payee         String?
+
+  bankId            String?
+  bankName          String?
+  bankAccountName   String?
+  bankAccountNumber String?
+
+  invoiceId             String?
+  incomingPaymentId     String?
+  outgoingPaymentId     String?
+  outgoingInstallmentId String?
+
+  // Printed signature blocks.
+  signedByName       String?
+  acknowledgedByName String?
+
+  createdById    String?
+  submittedAt    DateTime?
+  approvedById   String?
+  approvedByName String?
+  approvedAt     DateTime?
+  rejectionNotes String?   @db.Text
+  paidAt         DateTime?
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  bank                Bank?                @relation(fields: [bankId], references: [id])
+  invoice             Invoice?             @relation(fields: [invoiceId], references: [id])
+  incomingPayment     IncomingPayment?     @relation(fields: [incomingPaymentId], references: [id])
+  outgoingPayment     OutgoingPayment?     @relation(fields: [outgoingPaymentId], references: [id])
+  outgoingInstallment OutgoingInstallment? @relation(fields: [outgoingInstallmentId], references: [id])
+
+  @@index([type])
+  @@index([status])
+  @@index([dueDate])
+  @@index([invoiceId])
+  @@index([outgoingPaymentId])
+  @@index([deletedAt])
+  @@map("voucher")
 }
 
 model OutgoingPayment {
@@ -1389,6 +1519,7 @@ model OutgoingPayment {
   policyParticipant PolicyParticipant @relation(fields: [policyParticipantId], references: [id])
 
   installments OutgoingInstallment[]
+  vouchers     Voucher[]
 
   @@index([policyParticipantId])
   @@index([status])
@@ -1401,6 +1532,8 @@ model OutgoingInstallment {
   outgoingPaymentId String
   installmentOrder  Int?
   amount            Decimal?  @db.Decimal(15, 2)
+  dueDate           DateTime?
+  // Set once the money has left the bank. Until then the installment is only planned.
   paymentDate       DateTime?
   proofOfPaymentUrl String?
   notes             String?   @db.Text
@@ -1411,34 +1544,50 @@ model OutgoingInstallment {
 
   outgoingPayment OutgoingPayment @relation(fields: [outgoingPaymentId], references: [id])
 
+  approvalRequests PaymentApprovalRequest[]
+  vouchers         Voucher[]
+
   @@index([outgoingPaymentId])
+  @@index([dueDate])
   @@index([deletedAt])
   @@map("outgoing_installment")
 }
 
 model Shipment {
-  id             String         @id @default(cuid()) @map("_id")
-  invoiceId      String
-  courier        String?
-  trackingNumber String?
-  shipmentDate   DateTime?
-  receiver       String?
-  receivedDate   DateTime?
-  notes          String?   @db.Text
-  status         ShipmentStatus
+  id              String         @id @default(cuid()) @map("_id")
+  courier         String?
+  trackingNumber  String?
+  shipmentDate    DateTime?
+  receiver        String?
+  receiverAddress String?        @db.Text
+  receivedDate    DateTime?
+  notes           String?        @db.Text
+  status          ShipmentStatus
 
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
   deletedAt DateTime?
 
-  invoice Invoice @relation(fields: [invoiceId], references: [id])
-
+  invoices  ShipmentInvoice[]
   documents ShipmentDocument[]
 
-  @@index([invoiceId])
   @@index([status])
   @@index([deletedAt])
   @@map("shipment")
+}
+
+// One shipment can carry several invoices, and an invoice can be sent more than once.
+model ShipmentInvoice {
+  shipmentId String
+  invoiceId  String
+  createdAt  DateTime @default(now())
+
+  shipment Shipment @relation(fields: [shipmentId], references: [id])
+  invoice  Invoice  @relation(fields: [invoiceId], references: [id])
+
+  @@id([shipmentId, invoiceId])
+  @@index([invoiceId])
+  @@map("shipment_invoice")
 }
 
 model ShipmentDocument {
@@ -1731,6 +1880,7 @@ model Vessel {
   documents  VesselDocument[]
   surveys    VesselSurvey[]
   quotationObjects QuotationObject[]
+  invoices         Invoice[]
 
   @@index([imoNumber])
   @@index([normalizedName])
