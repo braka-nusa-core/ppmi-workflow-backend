@@ -2,7 +2,6 @@ import {
   Body,
   Controller,
   Delete,
-  FileTypeValidator,
   HttpCode,
   HttpStatus,
   MaxFileSizeValidator,
@@ -14,6 +13,7 @@ import {
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
+import { FileSignatureValidator } from '../common/pipes/file-signature.validator';
 import { FileInterceptor } from '@nestjs/platform-express';
 import {
   ApiBearerAuth,
@@ -69,7 +69,7 @@ export class InvoiceDocumentsController {
       new ParseFilePipe({
         validators: [
           new MaxFileSizeValidator({ maxSize: MAX_FILE_SIZE }),
-          new FileTypeValidator({ fileType: ALLOWED_FILE_TYPES }),
+          new FileSignatureValidator({ fileType: ALLOWED_FILE_TYPES }),
         ],
       }),
     )

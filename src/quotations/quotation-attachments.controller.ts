@@ -1,7 +1,6 @@
 ﻿import {
   Controller,
   Delete,
-  FileTypeValidator,
   Get,
   HttpCode,
   HttpStatus,
@@ -14,6 +13,7 @@
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
+import { FileSignatureValidator } from '../common/pipes/file-signature.validator';
 import { Request } from 'express';
 import { FileInterceptor } from '@nestjs/platform-express';
 import {
@@ -71,7 +71,7 @@ export class QuotationAttachmentsController {
       new ParseFilePipe({
         validators: [
           new MaxFileSizeValidator({ maxSize: 52_428_800 }),
-          new FileTypeValidator({
+          new FileSignatureValidator({
             fileType:
               /^(application\/pdf|image\/.+|application\/vnd\.openxmlformats-officedocument\..+|application\/vnd\.ms-.+)$/,
           }),

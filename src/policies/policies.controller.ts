@@ -1,7 +1,6 @@
 import {
   Body,
   Controller,
-  FileTypeValidator,
   Get,
   HttpCode,
   HttpStatus,
@@ -17,6 +16,7 @@ import {
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
+import { FileSignatureValidator } from '../common/pipes/file-signature.validator';
 import { FileInterceptor } from '@nestjs/platform-express';
 import {
   ApiBearerAuth,
@@ -48,7 +48,7 @@ const fileValidators = () =>
   new ParseFilePipe({
     validators: [
       new MaxFileSizeValidator({ maxSize: MAX_FILE_SIZE }),
-      new FileTypeValidator({ fileType: ALLOWED_FILE_TYPES }),
+      new FileSignatureValidator({ fileType: ALLOWED_FILE_TYPES }),
     ],
   });
 
@@ -57,7 +57,7 @@ const optionalFileValidators = () =>
     fileIsRequired: false,
     validators: [
       new MaxFileSizeValidator({ maxSize: MAX_FILE_SIZE }),
-      new FileTypeValidator({ fileType: ALLOWED_FILE_TYPES }),
+      new FileSignatureValidator({ fileType: ALLOWED_FILE_TYPES }),
     ],
   });
 
