@@ -55,6 +55,7 @@ describe('AppService', () => {
           email: true,
           password: true,
           role: true,
+          deletedAt: true,
           organizationUnit: { select: { name: true } },
         },
       });
@@ -92,6 +93,21 @@ describe('AppService', () => {
         UnauthorizedException,
       );
       expect(bcryptUtil.verifyPassword).not.toHaveBeenCalled();
+    });
+
+    it('rejects a deactivated account like an unknown one', async () => {
+      prismaMock.user.findUnique.mockResolvedValue({
+        ...mockUser,
+        deletedAt: new Date('2026-12-27T00:00:00.000Z'),
+      });
+      vi.mocked(bcryptUtil.verifyPassword).mockResolvedValue(true);
+
+      await expect(service.login(loginBody)).rejects.toThrow(
+        'Invalid credentials',
+      );
+      expect(bcryptUtil.verifyPassword).not.toHaveBeenCalled();
+      expect(jwtMock.signAsync).not.toHaveBeenCalled();
+      expect(prismaMock.log.create).not.toHaveBeenCalled();
     });
 
     it('throws UnauthorizedException when password is wrong', async () => {

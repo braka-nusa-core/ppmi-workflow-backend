@@ -20,6 +20,7 @@ export class AppService {
         email: true,
         password: true,
         role: true,
+        deletedAt: true,
         organizationUnit: {
           select: {
             name: true,
@@ -28,7 +29,8 @@ export class AppService {
       },
     });
 
-    if (!user) {
+    // A deactivated account gets the same answer as an unknown one.
+    if (!user || user.deletedAt) {
       throw new UnauthorizedException('Invalid credentials');
     }
 
