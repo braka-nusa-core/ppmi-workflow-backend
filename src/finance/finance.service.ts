@@ -275,7 +275,7 @@ export class FinanceService {
     };
   }
 
-  /** What is waiting for the head of Finance, oldest first. */
+  /** What is waiting for the Direktur, oldest first. */
   async verificationQueue() {
     const incomingWhere = {
       deletedAt: null,

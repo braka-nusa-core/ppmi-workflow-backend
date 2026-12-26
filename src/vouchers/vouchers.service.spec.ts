@@ -87,7 +87,7 @@ describe('VouchersService', () => {
   };
   const head = {
     id: 'head-1',
-    fullname: 'Head Finance',
+    fullname: 'Direktur',
     role: 'USER' as const,
   };
   const admin = {
@@ -613,7 +613,7 @@ describe('VouchersService', () => {
       expect(updateData().data).toMatchObject({
         status: 'APPROVED',
         approvedById: 'head-1',
-        approvedByName: 'Head Finance',
+        approvedByName: 'Direktur',
       });
       expect(prismaMock.log.create.mock.calls[0][0].data.action).toBe(
         'APPROVE',

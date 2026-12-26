@@ -109,7 +109,7 @@ export class VouchersController {
   @HttpCode(HttpStatus.OK)
   @RequirePermission('voucher', 'approve')
   @ApiOperation({
-    summary: 'Head of Finance approves (not the maker, unless SUPERADMIN)',
+    summary: 'Direktur approves (not the maker, unless SUPERADMIN)',
   })
   @ApiParam({ name: 'id', type: String })
   approve(@Param('id') id: string, @Req() req: Request) {
@@ -119,7 +119,7 @@ export class VouchersController {
   @Post(':id/reject')
   @HttpCode(HttpStatus.OK)
   @RequirePermission('voucher', 'approve')
-  @ApiOperation({ summary: 'Head of Finance rejects (notes required)' })
+  @ApiOperation({ summary: 'Direktur rejects (notes required)' })
   @ApiParam({ name: 'id', type: String })
   reject(
     @Param('id') id: string,

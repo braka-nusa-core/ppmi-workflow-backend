@@ -131,7 +131,7 @@ export class IncomingPaymentsController {
   @HttpCode(HttpStatus.OK)
   @RequirePermission('payment', 'approve')
   @ApiOperation({
-    summary: 'Verify or reject a received payment (head of Finance)',
+    summary: 'Verify or reject a received payment (Direktur)',
   })
   verify(
     @Param('id') id: string,
@@ -147,7 +147,7 @@ export class IncomingPaymentsController {
   @RequirePermission('payment', 'update')
   @ApiOperation({
     summary:
-      'Request a refund of a received payment; it waits for the head of Finance',
+      'Request a refund of a received payment; it waits for the Direktur',
   })
   refund(
     @Param('id') id: string,
@@ -162,7 +162,7 @@ export class IncomingPaymentsController {
   @RequirePermission('payment', 'update')
   @ApiOperation({
     summary:
-      'Request deletion of a received payment (JSON body { reason }); it waits for the head of Finance',
+      'Request deletion of a received payment (JSON body { reason }); it waits for the Direktur',
   })
   delete(
     @Param('id') id: string,

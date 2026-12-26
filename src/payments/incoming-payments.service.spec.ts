@@ -44,7 +44,7 @@ describe('IncomingPaymentsService', () => {
   };
   const head = {
     id: 'head-1',
-    fullname: 'Head Finance',
+    fullname: 'Direktur',
     role: 'USER' as const,
   };
 
@@ -686,7 +686,7 @@ describe('IncomingPaymentsService', () => {
           : [],
       );
       prismaMock.user.findMany.mockResolvedValue([
-        { id: 'head-1', fullname: 'Head Finance' },
+        { id: 'head-1', fullname: 'Direktur' },
         { id: 'user-1', fullname: 'Finance User' },
       ]);
 
@@ -695,7 +695,7 @@ describe('IncomingPaymentsService', () => {
       expect(payments[0]).not.toHaveProperty('approvalRequests');
       expect(payments[0].verifiedBy).toEqual({
         id: 'head-1',
-        fullname: 'Head Finance',
+        fullname: 'Direktur',
       });
       expect(payments[0].pendingApproval).toEqual({
         id: 'req-1',

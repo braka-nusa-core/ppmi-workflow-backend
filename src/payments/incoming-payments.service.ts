@@ -48,7 +48,7 @@ const FALLBACK_TYPE_CODE = 'PPMI';
 const isUniqueViolation = (error: unknown) =>
   (error as { code?: string } | null)?.code === 'P2002';
 
-// A rejected payment goes back to the head of Finance once it is corrected.
+// A rejected payment goes back to the Direktur once it is corrected.
 const RESET_VERIFICATION = {
   verificationStatus: 'PENDING',
   verifiedById: null,
@@ -299,7 +299,7 @@ export class IncomingPaymentsService {
   }
 
   /**
-   * Verification by the head of Finance, for reconciliation with insurers and
+   * Verification by the Direktur, for reconciliation with insurers and
    * clubs. It does not change the invoice status, which keeps following the
    * PAID payments.
    */
@@ -340,12 +340,12 @@ export class IncomingPaymentsService {
     });
   }
 
-  /** Asks the head of Finance to refund the payment. Nothing changes yet. */
+  /** Asks the Direktur to refund the payment. Nothing changes yet. */
   async refund(id: string, dto: ApprovalReasonDto, actor: Actor) {
     return this.requestApproval(id, 'INCOMING_REFUND', dto.reason, actor);
   }
 
-  /** Asks the head of Finance to delete the payment. Nothing changes yet. */
+  /** Asks the Direktur to delete the payment. Nothing changes yet. */
   async delete(id: string, dto: ApprovalReasonDto, actor: Actor) {
     return this.requestApproval(id, 'INCOMING_DELETE', dto.reason, actor);
   }

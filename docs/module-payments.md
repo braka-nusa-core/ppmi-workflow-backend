@@ -1,8 +1,8 @@
 # Payments Module
 
-Modul ini mengelola pembayaran dari klien (incoming payment, AR), pembayaran ke penanggung (outgoing payment, AP), dan persetujuan atasan Finance (Head Finance) untuk refund dan penghapusan pembayaran.
+Modul ini mengelola pembayaran dari klien (incoming payment, AR), pembayaran ke penanggung (outgoing payment, AP), dan persetujuan atasan Finance (Direktur) untuk refund dan penghapusan pembayaran.
 
-**Authentication:** Bearer token. Permission memakai resource `payment` (`read`, `create`, `update`, `approve`). `payment:approve` dimiliki unit **Head Finance**. SUPERADMIN lolos semua permission.
+**Authentication:** Bearer token. Permission memakai resource `payment` (`read`, `create`, `update`, `approve`). `payment:approve` dimiliki unit **Direktur**. SUPERADMIN lolos semua permission.
 
 Catatan: satu `IncomingPayment` adalah satu pembayaran yang diterima. Beberapa pembayaran pada satu invoice membentuk cicilan.
 
@@ -26,7 +26,7 @@ Semua jumlah uang dihitung dengan `Decimal` (tanpa float) dan dikirim sebagai an
 | `status` | `PAID \| REFUNDED` | |
 | `notes` | `string \| null` | |
 | `recordedById` | `string` | User yang mencatat. |
-| `verificationStatus` | `PENDING \| VERIFIED \| REJECTED` | Verifikasi Head Finance. Default `PENDING`. |
+| `verificationStatus` | `PENDING \| VERIFIED \| REJECTED` | Verifikasi Direktur. Default `PENDING`. |
 | `verifiedById` / `verifiedAt` / `verificationNotes` | | Siapa, kapan, dan catatan verifikasi. |
 | `verifiedBy` | `{ _id, fullname } \| null` | Hanya di respons list/detail. |
 | `pendingApproval` | `object \| null` | Hanya di respons list/detail. Permintaan refund/hapus yang masih `PENDING`: `{ _id, action, reason, requestedById, requestedBy, createdAt }`. |
@@ -64,7 +64,7 @@ Format resmi Finance: `NNN/{KODE_TIPE}-PPMI/{BULAN_ROMAWI}/{YYYY}`, contoh `048/
 - Log `referenceType: INCOMING_PAYMENT`.
 - Daftar dan detail membawa `amountInWords` per pembayaran (IDR atau USD; mata uang lain `null`).
 
-### Verifikasi (Head Finance)
+### Verifikasi (Direktur)
 
 - Hanya pembayaran `PENDING` yang bisa diverifikasi atau ditolak (`400 Payment is not waiting for verification`).
 - Pencatat pembayaran tidak boleh memverifikasi pembayarannya sendiri, kecuali SUPERADMIN (`403`).
@@ -76,7 +76,7 @@ Format resmi Finance: `NNN/{KODE_TIPE}-PPMI/{BULAN_ROMAWI}/{YYYY}`, contoh `048/
 
 ## 2. Persetujuan refund dan hapus (`/payment-approvals`)
 
-Refund dan penghapusan pembayaran yang sudah tercatat selalu menunggu persetujuan Head Finance. Model `PaymentApprovalRequest`:
+Refund dan penghapusan pembayaran yang sudah tercatat selalu menunggu persetujuan Direktur. Model `PaymentApprovalRequest`:
 
 | Field | Keterangan |
 | --- | --- |
@@ -139,7 +139,7 @@ Cicilan (`OutgoingInstallment`): `installmentOrder`, `amount`, `dueDate`, `payme
 
 ### Aturan
 
-- Sebelum ada transaksi bank, pembayaran ke penanggung boleh diubah atau dibatalkan. Setelah ada cicilan dibayar, `amount` dan `currency` terkunci, pembayaran tidak bisa dibatalkan, cicilan yang sudah dibayar tidak bisa diubah, dan menghapusnya butuh persetujuan Head Finance.
+- Sebelum ada transaksi bank, pembayaran ke penanggung boleh diubah atau dibatalkan. Setelah ada cicilan dibayar, `amount` dan `currency` terkunci, pembayaran tidak bisa dibatalkan, cicilan yang sudah dibayar tidak bisa diubah, dan menghapusnya butuh persetujuan Direktur.
 - Maksimal 4 cicilan aktif per pembayaran (`MAX_INSTALLMENTS` dari `src/invoices/installment-schedule.ts`). Nomor urut tidak pernah dipakai ulang (cicilan terhapus ikut dihitung).
 - Jumlah semua cicilan aktif (rencana + dibayar) tidak boleh melebihi `amount`. `amount` tidak boleh diturunkan di bawah jumlah itu.
 - Status dihitung ulang dari cicilan dibayar: 0 menjadi `WAITING_PAYMENT`, di bawah `amount` menjadi `PARTIAL_PAYMENT`, sama menjadi `FULLY_PAID`. Fungsinya `recomputeOutgoingStatus`.

@@ -55,7 +55,7 @@ describe('PaymentApprovalsService', () => {
   };
   const head = {
     id: 'head-1',
-    fullname: 'Head Finance',
+    fullname: 'Direktur',
     role: 'USER' as const,
   };
   const superadmin = {
@@ -144,7 +144,7 @@ describe('PaymentApprovalsService', () => {
     });
     prismaMock.user.findMany.mockResolvedValue([
       { id: 'user-1', fullname: 'Finance User' },
-      { id: 'head-1', fullname: 'Head Finance' },
+      { id: 'head-1', fullname: 'Direktur' },
     ]);
   });
 

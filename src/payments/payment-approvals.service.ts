@@ -126,7 +126,7 @@ export class PaymentApprovalsService {
   }
 
   /**
-   * Opens a request for the head of Finance. Runs inside the caller's
+   * Opens a request for the Direktur. Runs inside the caller's
    * transaction, after the caller has locked the target row. One target can
    * only have one PENDING request at a time.
    */

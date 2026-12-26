@@ -93,7 +93,7 @@ export const verifyIncomingPaymentSchema = z
     path: ['notes'],
   });
 
-// Refunds and deletions of recorded payments wait for the head of Finance.
+// Refunds and deletions of recorded payments wait for the Direktur.
 export const approvalReasonSchema = z.object({
   reason: text.max(2000),
 });
