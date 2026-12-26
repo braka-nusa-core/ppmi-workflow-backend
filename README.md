@@ -42,7 +42,7 @@ npx prisma migrate deploy
 bun prisma/seed.ts
 ```
 
-Seed membuat unit organisasi (Teknik, Cargo, P&I, H&M, Supervisor Teknik, Finance, Head Finance), permission, dan user contoh. Seed bisa dijalankan berulang, tetapi **setiap kali dijalankan ia mengatur ulang password user contoh ke `password123`**. Jangan menjalankannya ke database produksi.
+Seed membuat unit organisasi (Teknik, Cargo, P&I, H&M, Supervisor Teknik, Finance, Direktur), permission, dan user contoh. Seed bisa dijalankan berulang, tetapi **setiap kali dijalankan ia mengatur ulang password user contoh ke nilai `SEED_PASSWORD`**. Jangan menjalankannya ke database produksi.
 
 Jalankan server:
 
@@ -54,17 +54,17 @@ Swagger ada di `http://localhost:3000/docs`. Login lewat `POST /auth/login`, lal
 
 ## User contoh dari seed
 
-Semua memakai password `password123`.
+Semua memakai password dari env `SEED_PASSWORD` (minimal 8 karakter). Seed berhenti sebelum menulis apa pun bila env itu kosong.
 
-| Email                        | Peran                                                                               |
-| ---------------------------- | ----------------------------------------------------------------------------------- |
-| `admin@ppmi.com`             | SUPERADMIN, melewati semua pemeriksaan permission                                   |
-| `user@ppmi.com`              | Teknik, departemen Cargo                                                            |
-| `pi.user1@ppmi.com`          | Teknik, departemen P&I                                                              |
-| `hm.user1@ppmi.com`          | Teknik, departemen H&M                                                              |
-| `supervisor.teknik@ppmi.com` | Supervisor Teknik (satu-satunya selain SUPERADMIN yang bisa approve QS)             |
-| `finance.user1@ppmi.com`     | Finance                                                                             |
-| `head.finance@ppmi.com`      | Head Finance (approve refund, hapus pembayaran, voucher, dan verifikasi pembayaran) |
+| Email                        | Peran                                                                                               |
+| ---------------------------- | --------------------------------------------------------------------------------------------------- |
+| `admin@ppmi.com`             | SUPERADMIN, melewati semua pemeriksaan permission                                                   |
+| `user@ppmi.com`              | Teknik, departemen Cargo                                                                            |
+| `pi.user1@ppmi.com`          | Teknik, departemen P&I                                                                              |
+| `hm.user1@ppmi.com`          | Teknik, departemen H&M                                                                              |
+| `supervisor.teknik@ppmi.com` | Supervisor Teknik (satu-satunya selain SUPERADMIN yang bisa approve QS)                             |
+| `finance.user1@ppmi.com`     | Finance                                                                                             |
+| `direktur@ppmi.com`          | Direktur (melihat semua data, verifikasi pembayaran, approve refund, hapus pembayaran, dan voucher) |
 
 Mencoba alur QS dari awal:
 

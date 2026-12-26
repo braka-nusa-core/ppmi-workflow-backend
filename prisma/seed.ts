@@ -9,10 +9,21 @@ const prisma = new PrismaClient({
   }),
 });
 
-async function main() {
-  console.log('Seeding...');
+// The password of every sample user. It comes from the environment so no
+// password is written in the repository.
+function seedPassword() {
+  const value = process.env.SEED_PASSWORD;
+  if (!value || value.length < 8) {
+    throw new Error(
+      'SEED_PASSWORD must be set to at least 8 characters before seeding',
+    );
+  }
+  return value;
+}
 
-  const password = await hashPassword('password123');
+async function main() {
+  const password = await hashPassword(seedPassword());
+  console.log('Seeding...');
 
   const teknik = await prisma.organizationUnit.upsert({
     where: { name_type: { name: 'Teknik', type: 'DIVISION' } },
@@ -65,16 +76,13 @@ async function main() {
     },
   });
 
-  // Approves refunds, deletions, vouchers and verifies payments. As a child of
-  // the Finance division it also has every Finance permission.
-  const headFinance = await prisma.organizationUnit.upsert({
-    where: { name_type: { name: 'Head Finance', type: 'DEPARTMENT' } },
-    update: { parentId: finance.id, deletedAt: null },
-    create: {
-      name: 'Head Finance',
-      type: 'DEPARTMENT',
-      parentId: finance.id,
-    },
+  // Verifies payments and approves refunds, deletions and vouchers. A division
+  // of its own, so it does not inherit the Finance create and update rights:
+  // it reads everything and approves, nothing more.
+  const direktur = await prisma.organizationUnit.upsert({
+    where: { name_type: { name: 'Direktur', type: 'DIVISION' } },
+    update: { parentId: null, deletedAt: null },
+    create: { name: 'Direktur', type: 'DIVISION' },
   });
 
   const qsPermissions = [
@@ -333,7 +341,7 @@ async function main() {
     actions: string[];
     teknik: string[];
     finance: string[];
-    headFinance?: string[];
+    direktur?: string[];
   }[] = [
     {
       resource: 'insurance-company',
@@ -370,14 +378,14 @@ async function main() {
       actions: ['read', 'create', 'update', 'approve'],
       teknik: [],
       finance: ['read', 'create', 'update'],
-      headFinance: ['approve'],
+      direktur: ['approve'],
     },
     {
       resource: 'voucher',
       actions: ['read', 'create', 'update', 'delete', 'approve'],
       teknik: [],
       finance: ['read', 'create', 'update', 'delete'],
-      headFinance: ['approve'],
+      direktur: ['approve'],
     },
     {
       resource: 'shipment',
@@ -414,7 +422,7 @@ async function main() {
       const units = [
         ...(group.teknik.includes(action) ? [teknik.id] : []),
         ...(group.finance.includes(action) ? [finance.id] : []),
-        ...(group.headFinance?.includes(action) ? [headFinance.id] : []),
+        ...(group.direktur?.includes(action) ? [direktur.id] : []),
       ];
       await prisma.organizationUnitPermission.createMany({
         data: units.map((organizationUnitId) => ({
@@ -425,6 +433,20 @@ async function main() {
       });
     }
   }
+
+  // Direktur reads every resource. Taken from the table, so a resource added
+  // above is covered without a second list.
+  const readPermissions = await prisma.permission.findMany({
+    where: { action: 'read', deletedAt: null },
+    select: { id: true },
+  });
+  await prisma.organizationUnitPermission.createMany({
+    data: readPermissions.map((permission) => ({
+      organizationUnitId: direktur.id,
+      permissionId: permission.id,
+    })),
+    skipDuplicates: true,
+  });
 
   // Insurance types. Existing rows keep their name; only missing ones are added.
   const insuranceTypes = [
@@ -492,10 +514,10 @@ async function main() {
       organizationUnitId: financeDepartment.id,
     },
     {
-      fullname: 'Head Finance',
-      email: 'head.finance@ppmi.com',
+      fullname: 'Direktur',
+      email: 'direktur@ppmi.com',
       role: 'USER' as const,
-      organizationUnitId: headFinance.id,
+      organizationUnitId: direktur.id,
     },
   ];
 
