@@ -1,6 +1,6 @@
 # Vouchers Module
 
-Modul ini mencatat voucher pembayaran yang dibuat Finance dan disetujui Head Finance.
+Modul ini mencatat voucher pembayaran yang dibuat Finance dan disetujui Direktur.
 
 | `type` | Kegunaan | Tautan |
 | --- | --- | --- |
@@ -38,7 +38,7 @@ DRAFT -> WAITING_APPROVAL -> APPROVED -> (GENERAL saja) mark-paid
 | `acknowledgedByName` | `string \| null` | Nama Head Operasional yang dicetak. Teks bebas, tanpa approval di sistem. |
 | `createdById` | `string \| null` | Pembuat. |
 | `submittedAt` | `string \| null` | Waktu terakhir diajukan. |
-| `approvedById`, `approvedByName`, `approvedAt` | `string \| null` | Head Finance yang menyetujui. |
+| `approvedById`, `approvedByName`, `approvedAt` | `string \| null` | Direktur yang menyetujui. |
 | `rejectionNotes` | `string \| null` | Alasan penolakan terakhir. Dikosongkan saat diajukan ulang. |
 | `paidAt` | `string \| null` | Tanggal dibayar (hanya `GENERAL`). |
 
@@ -50,6 +50,7 @@ Detail dan daftar juga berisi ringkasan tautan:
 | `incomingPayment` | `_id`, `receiptNumber`, `paymentDate`, `amount`, `currency`, `status` |
 | `outgoingPayment` | `_id`, `amount`, `currency`, `status`, `insurerName`, `policyNumber` |
 | `outgoingInstallment` | `_id`, `installmentOrder`, `amount`, `dueDate`, `paymentDate` (`null` = cicilan baru direncanakan) |
+| `documents` | Lampiran yang belum dihapus, terlama dulu: `_id`, `fileName`, `url`, `mimeType`, `createdAt` |
 
 ## 2. Endpoint
 
@@ -62,10 +63,12 @@ Detail dan daftar juga berisi ringkasan tautan:
 | `POST` | `/vouchers` | `voucher:create` | Membuat voucher `DRAFT`. |
 | `PATCH` | `/vouchers/:id` | `voucher:update` | Mengubah voucher `DRAFT`/`REJECTED`. |
 | `DELETE` | `/vouchers/:id` | `voucher:delete` | Soft delete, hanya `DRAFT`/`REJECTED`. |
-| `POST` | `/vouchers/:id/submit` | `voucher:update` | Ajukan ke Head Finance. |
-| `POST` | `/vouchers/:id/approve` | `voucher:approve` | Head Finance menyetujui. |
-| `POST` | `/vouchers/:id/reject` | `voucher:approve` | Head Finance menolak (`notes` wajib). |
+| `POST` | `/vouchers/:id/submit` | `voucher:update` | Ajukan ke Direktur. |
+| `POST` | `/vouchers/:id/approve` | `voucher:approve` | Direktur menyetujui. |
+| `POST` | `/vouchers/:id/reject` | `voucher:approve` | Direktur menolak (`notes` wajib). |
 | `POST` | `/vouchers/:id/mark-paid` | `voucher:update` | Catat tanggal bayar voucher `GENERAL` yang `APPROVED`. |
+| `POST` | `/vouchers/:id/documents` | `voucher:update` | Unggah lampiran (lihat bagian 5). |
+| `DELETE` | `/vouchers/:id/documents/:documentId` | `voucher:update` | Hapus lampiran, hanya `DRAFT`/`REJECTED`. |
 
 **Query `GET /vouchers`:** `type`, `status`, `currency`, `q` (mengandung teks di `voucherNumber`, `payee`, atau `description`, tidak peka huruf besar), `voucherDateFrom`, `voucherDateTo`, `dueDateFrom`, `dueDateTo` (batas inklusif), `invoiceId`, `outgoingPaymentId`, `page` (default `1`), `limit` (default `50`, maksimal `200`). Urutan: `voucherDate` terbaru, lalu `createdAt` terbaru. Hasil: `{ items, total, page, limit }`.
 
@@ -128,6 +131,26 @@ Detail dan daftar juga berisi ringkasan tautan:
 
 Setiap perubahan memakai `updateMany` yang dijaga status lama. Bila voucher berubah bersamaan: `400 Voucher changed concurrently; retry the request`. Voucher tidak ditemukan atau sudah dihapus: `404 Voucher not found`.
 
-## 5. Log
+## 5. Lampiran
 
-Buat, ubah, hapus, submit, approve, reject, dan mark-paid dicatat di tabel `log` dengan `referenceType = VOUCHER`.
+Lampiran voucher, misalnya nota toko atau bukti transfer, disimpan di tabel `voucher_document`.
+
+**`POST /vouchers/:id/documents`**: `multipart/form-data` dengan satu field `file`. PDF atau gambar, maksimal 50 MB. Isi file harus cocok dengan tipenya, jadi file teks yang diberi nama `.pdf` ditolak. Boleh di status apa pun, termasuk setelah `APPROVED`, supaya bukti transfer bisa menyusul. Respons `201`:
+
+```json
+{ "_id": "cmvdoc001", "fileName": "nota-atk.jpg", "url": "https://.../vouchers/cmv01voucher001/4f1c.jpg", "mimeType": "image/jpeg", "createdAt": "2026-12-27T03:00:00.000Z" }
+```
+
+**`DELETE /vouchers/:id/documents/:documentId`**: soft delete. Hanya selama voucher `DRAFT` atau `REJECTED`, supaya lampiran yang sudah dilihat penyetuju tetap tersimpan. Respons `{ "_id": "cmvdoc001" }`.
+
+Error:
+
+| Kode | Pesan |
+| --- | --- |
+| `400` | `Validation failed (current file type is ..., expected type is ...)` bila tipe atau isi file tidak sesuai, atau file tidak dikirim. |
+| `400` | `Attachments can only be removed while the voucher is in DRAFT or REJECTED status` |
+| `404` | `Voucher not found`, `Voucher document not found` |
+
+## 6. Log
+
+Buat, ubah, hapus, submit, approve, reject, mark-paid, serta unggah dan hapus lampiran dicatat di tabel `log` dengan `referenceType = VOUCHER`.

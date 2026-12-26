@@ -21,6 +21,8 @@ import { ShipmentsService } from '../../shipments/shipments.service';
 import { VesselDocumentsController } from '../../vessels/vessel-documents.controller';
 import { VesselDocumentsService } from '../../vessels/vessel-documents.service';
 import { VesselRequirementsService } from '../../vessels/vessel-requirements.service';
+import { VoucherDocumentsController } from '../../vouchers/voucher-documents.controller';
+import { VoucherDocumentsService } from '../../vouchers/voucher-documents.service';
 
 /**
  * Sends real multipart uploads through every upload route, with the guards and
@@ -119,6 +121,13 @@ const ROUTES: Route[] = [
     services: [OutgoingPaymentsService],
     serviceMethod: 'uploadInstallmentProof',
     path: '/outgoing-installments/ins1/proof',
+  },
+  {
+    name: 'voucher-documents.controller (voucher attachment)',
+    controller: VoucherDocumentsController,
+    services: [VoucherDocumentsService],
+    serviceMethod: 'create',
+    path: '/vouchers/v1/documents',
   },
 ];
 

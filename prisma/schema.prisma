@@ -1493,6 +1493,7 @@ model Voucher {
   incomingPayment     IncomingPayment?     @relation(fields: [incomingPaymentId], references: [id])
   outgoingPayment     OutgoingPayment?     @relation(fields: [outgoingPaymentId], references: [id])
   outgoingInstallment OutgoingInstallment? @relation(fields: [outgoingInstallmentId], references: [id])
+  documents           VoucherDocument[]
 
   @@index([type])
   @@index([status])
@@ -1501,6 +1502,26 @@ model Voucher {
   @@index([outgoingPaymentId])
   @@index([deletedAt])
   @@map("voucher")
+}
+
+/// Attachments of a voucher, such as a receipt from a shop or a bank transfer.
+model VoucherDocument {
+  id          String  @id @default(cuid()) @map("_id")
+  voucherId   String
+  fileName    String
+  url         String
+  mimeType    String?
+  createdById String?
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  voucher Voucher @relation(fields: [voucherId], references: [id])
+
+  @@index([voucherId])
+  @@index([deletedAt])
+  @@map("voucher_document")
 }
 
 model OutgoingPayment {

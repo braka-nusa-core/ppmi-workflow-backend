@@ -15,6 +15,7 @@ import {
   UpdateVoucherDto,
   VOUCHER_CURRENCIES,
 } from './vouchers.validation';
+import { voucherDocumentSelect } from './voucher-documents.service';
 
 export type Actor = {
   id: string;
@@ -102,6 +103,11 @@ const voucherInclude = {
       dueDate: true,
       paymentDate: true,
     },
+  },
+  documents: {
+    where: { deletedAt: null },
+    orderBy: { createdAt: 'asc' },
+    select: voucherDocumentSelect,
   },
 } satisfies Prisma.VoucherInclude;
 
