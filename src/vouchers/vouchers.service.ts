@@ -14,6 +14,7 @@ import {
   RejectVoucherDto,
   UpdateVoucherDto,
   VOUCHER_CURRENCIES,
+  VOUCHER_TYPES,
 } from './vouchers.validation';
 import { voucherDocumentSelect } from './voucher-documents.service';
 
@@ -23,7 +24,7 @@ export type Actor = {
   role?: 'SUPERADMIN' | 'USER';
 };
 type Tx = Prisma.TransactionClient;
-type VoucherType = 'PREMIUM_INSURED' | 'PREMIUM_INSURANCE' | 'GENERAL';
+type VoucherType = (typeof VOUCHER_TYPES)[number];
 type VoucherStatus = 'DRAFT' | 'WAITING_APPROVAL' | 'APPROVED' | 'REJECTED';
 type Currency = (typeof VOUCHER_CURRENCIES)[number];
 type LinkField =
@@ -34,6 +35,31 @@ type LinkField =
 
 export const VOUCHER_NUMBER_TAKEN = 'Voucher number is already used';
 export const VOUCHER_NUMBER_CODE = 'PV-PPMI';
+
+/**
+ * Number series. Premium and general vouchers share the Payment Voucher series
+ * `{NNN}/PV-PPMI/{MM}/{YYYY}`. Operational vouchers and petty cash each have
+ * their own, written `{NNN}/OPV-PPMI/{MM}-{YYYY}` and `{NNN}/FIN-PPMI/{MM}-{YYYY}`
+ * as on PPMI's forms. Every series restarts each month.
+ */
+type NumberSeries = {
+  code: string;
+  monthYear: (mm: string, yyyy: string) => string;
+};
+const PAYMENT_VOUCHER_SERIES: NumberSeries = {
+  code: VOUCHER_NUMBER_CODE,
+  monthYear: (mm, yyyy) => `${mm}/${yyyy}`,
+};
+const NUMBER_SERIES: Record<VoucherType, NumberSeries> = {
+  PREMIUM_INSURED: PAYMENT_VOUCHER_SERIES,
+  PREMIUM_INSURANCE: PAYMENT_VOUCHER_SERIES,
+  GENERAL: PAYMENT_VOUCHER_SERIES,
+  OPERATIONAL: { code: 'OPV-PPMI', monthYear: (mm, yyyy) => `${mm}-${yyyy}` },
+  PETTY_CASH: { code: 'FIN-PPMI', monthYear: (mm, yyyy) => `${mm}-${yyyy}` },
+};
+
+/** Office spending outside the premium flow: no links, description required. */
+const OFFICE_TYPES: VoucherType[] = ['GENERAL', 'OPERATIONAL', 'PETTY_CASH'];
 const MAX_NUMBER_ATTEMPTS = 3;
 const EDITABLE_STATUSES: VoucherStatus[] = ['DRAFT', 'REJECTED'];
 
@@ -47,6 +73,8 @@ const LINKS_BY_TYPE: Record<VoucherType, LinkField[]> = {
   PREMIUM_INSURED: ['invoiceId', 'incomingPaymentId'],
   PREMIUM_INSURANCE: ['outgoingPaymentId', 'outgoingInstallmentId'],
   GENERAL: [],
+  OPERATIONAL: [],
+  PETTY_CASH: [],
 };
 
 const isUniqueViolation = (error: unknown) =>
@@ -184,14 +212,15 @@ export class VouchersService {
   }
 
   /**
-   * Next number for the month of `voucherDate`: `{NNN}/PV-PPMI/{MM}/{YYYY}`.
-   * One sequence for every voucher type, restarting each month. Soft-deleted
-   * vouchers count too, because the number stays unique.
+   * Next number in the series of `type` for the month of `voucherDate`, for
+   * example `{NNN}/PV-PPMI/{MM}/{YYYY}`. Soft-deleted vouchers and numbers typed
+   * by hand on another type count too, because the number stays unique.
    */
-  async generateNumber(voucherDate: Date) {
+  async generateNumber(voucherDate: Date, type: VoucherType = 'GENERAL') {
     const month = String(voucherDate.getUTCMonth() + 1).padStart(2, '0');
     const year = String(voucherDate.getUTCFullYear());
-    const suffix = `/${VOUCHER_NUMBER_CODE}/${month}/${year}`;
+    const series = NUMBER_SERIES[type];
+    const suffix = `/${series.code}/${series.monthYear(month, year)}`;
 
     const existing = await this.prisma.voucher.findMany({
       where: { voucherNumber: { endsWith: suffix } },
@@ -241,7 +270,7 @@ export class VouchersService {
     }
 
     for (let attempt = 1; ; attempt++) {
-      const voucherNumber = await this.generateNumber(voucherDate);
+      const voucherNumber = await this.generateNumber(voucherDate, dto.type);
       try {
         return await this.insert(voucherNumber, data, actor);
       } catch (error) {
@@ -288,12 +317,17 @@ export class VouchersService {
     this.assertEditable(existing.status);
 
     const type = dto.type ?? existing.type;
+    if (NUMBER_SERIES[type] !== NUMBER_SERIES[existing.type]) {
+      throw new BadRequestException(
+        `A ${existing.type} voucher cannot become ${type}: they use different number series, so create a new voucher`,
+      );
+    }
     const links = this.checkedLinks(type, dto, existing);
     const relinked =
       type !== existing.type ||
       LINK_FIELDS.some((field) => (links[field] ?? null) !== existing[field]);
     // Amount, currency and payee follow new links unless they are sent too.
-    const keep = !relinked || type === 'GENERAL';
+    const keep = !relinked || LINKS_BY_TYPE[type].length === 0;
     const pick = <T>(sent: T | undefined, current: T) =>
       sent !== undefined ? sent : keep ? current : undefined;
 
@@ -444,9 +478,9 @@ export class VouchersService {
 
   async markPaid(id: string, dto: MarkVoucherPaidDto, actor: Actor) {
     const existing = await this.findVoucher(id);
-    if (existing.type !== 'GENERAL') {
+    if (!OFFICE_TYPES.includes(existing.type)) {
       throw new BadRequestException(
-        'Only GENERAL vouchers can be marked as paid',
+        'Only GENERAL, OPERATIONAL and PETTY_CASH vouchers can be marked as paid',
       );
     }
     if (existing.status !== 'APPROVED') {
@@ -590,15 +624,17 @@ export class VouchersService {
       payee ??= payment.policyParticipant.insuranceCompany.name;
     }
 
-    if (input.type === 'GENERAL') {
-      if (!payee) {
-        throw new BadRequestException('payee is required for GENERAL vouchers');
-      }
-      if (!description) {
-        throw new BadRequestException(
-          'description is required for GENERAL vouchers',
-        );
-      }
+    if (input.type === 'GENERAL' && !payee) {
+      throw new BadRequestException('payee is required for GENERAL vouchers');
+    }
+    if (OFFICE_TYPES.includes(input.type) && !description) {
+      throw new BadRequestException(
+        `description is required for ${input.type} vouchers`,
+      );
+    }
+    // Operational vouchers and petty cash are kept in Rupiah unless sent otherwise.
+    if (input.type === 'OPERATIONAL' || input.type === 'PETTY_CASH') {
+      currency ??= 'IDR';
     }
 
     if (!currency) throw new BadRequestException('currency is required');

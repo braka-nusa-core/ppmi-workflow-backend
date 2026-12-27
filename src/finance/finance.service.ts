@@ -215,7 +215,11 @@ export class FinanceService {
         },
       }),
       this.prisma.voucher.findMany({
-        where: { deletedAt: null, type: 'GENERAL', paidAt: inRange },
+        where: {
+          deletedAt: null,
+          type: { in: ['GENERAL', 'OPERATIONAL', 'PETTY_CASH'] },
+          paidAt: inRange,
+        },
         select: { paidAt: true, amount: true, currency: true },
       }),
     ]);

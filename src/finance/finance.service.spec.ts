@@ -394,6 +394,9 @@ describe('FinanceService', () => {
           },
         }),
       );
+      expect(prismaMock.voucher.findMany.mock.calls[0][0].where.type).toEqual({
+        in: ['GENERAL', 'OPERATIONAL', 'PETTY_CASH'],
+      });
       expect(result).toMatchObject({
         from: '2026-12-02',
         to: '2026-12-15',

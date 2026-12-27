@@ -5,6 +5,8 @@ export const VOUCHER_TYPES = [
   'PREMIUM_INSURED',
   'PREMIUM_INSURANCE',
   'GENERAL',
+  'OPERATIONAL',
+  'PETTY_CASH',
 ] as const;
 export const VOUCHER_STATUSES = [
   'DRAFT',

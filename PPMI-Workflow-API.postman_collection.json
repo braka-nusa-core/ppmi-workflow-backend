@@ -6030,6 +6030,88 @@
           }
         },
         {
+          "name": "Create Operational Voucher",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/vouchers",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "vouchers"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"OPERATIONAL\",\n  \"voucherDate\": \"2026-06-26\",\n  \"amount\": \"3000000\",\n  \"description\": \"Pembelian :\\n- Kabel Listrik Kaku 15 Meter\\n- Down Light 2 Pcs\\n- Lampu Philips 12 Watt 2 pcs Putih\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Office purchase. Number NNN/OPV-PPMI/MM-YYYY, currency defaults to IDR."
+          }
+        },
+        {
+          "name": "Create Petty Cash Voucher",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/vouchers",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "vouchers"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"PETTY_CASH\",\n  \"voucherDate\": \"2026-06-12\",\n  \"amount\": \"3000000\",\n  \"description\": \"Pengajuan Petty Cash weekly (tgl. 12 - 26 Juni 2026)\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Petty cash top-up for a period. Number NNN/FIN-PPMI/MM-YYYY, currency defaults to IDR."
+          }
+        },
+        {
           "name": "Create Premium Voucher (Insured)",
           "request": {
             "auth": {

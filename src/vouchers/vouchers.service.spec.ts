@@ -36,6 +36,12 @@ describe('voucher schemas', () => {
     expect(createVoucherSchema.safeParse({ type: 'OTHER' }).success).toBe(
       false,
     );
+    expect(createVoucherSchema.safeParse({ type: 'OPERATIONAL' }).success).toBe(
+      true,
+    );
+    expect(createVoucherSchema.safeParse({ type: 'PETTY_CASH' }).success).toBe(
+      true,
+    );
   });
 
   it('requires notes to reject and a date to mark paid', () => {
@@ -643,12 +649,12 @@ describe('VouchersService', () => {
   describe('mark paid', () => {
     const paidAt = new Date('2026-12-01T00:00:00.000Z');
 
-    it('only for APPROVED GENERAL vouchers not yet paid', async () => {
+    it('only for APPROVED office vouchers not yet paid', async () => {
       prismaMock.voucher.findFirst.mockResolvedValue(
         voucher({ type: 'PREMIUM_INSURED', status: 'APPROVED' }),
       );
       await expect(service.markPaid('v-1', { paidAt }, maker)).rejects.toThrow(
-        'Only GENERAL vouchers can be marked as paid',
+        'Only GENERAL, OPERATIONAL and PETTY_CASH vouchers can be marked as paid',
       );
 
       prismaMock.voucher.findFirst.mockResolvedValue(
@@ -676,6 +682,120 @@ describe('VouchersService', () => {
         data: { paidAt },
       });
     });
+  });
+
+  describe('operational vouchers and petty cash', () => {
+    const june = new Date('2026-06-26T00:00:00.000Z');
+
+    it.each([
+      ['OPERATIONAL', '001/OPV-PPMI/06-2026', '/OPV-PPMI/06-2026'],
+      ['PETTY_CASH', '001/FIN-PPMI/06-2026', '/FIN-PPMI/06-2026'],
+    ] as const)(
+      'numbers %s vouchers in their own monthly series',
+      async (type, first, suffix) => {
+        await expect(service.generateNumber(june, type)).resolves.toBe(first);
+        expect(prismaMock.voucher.findMany.mock.calls[0][0].where).toEqual({
+          voucherNumber: { endsWith: suffix },
+        });
+      },
+    );
+
+    it('continues after numbers typed by hand on GENERAL vouchers', async () => {
+      prismaMock.voucher.findMany.mockResolvedValue([
+        { voucherNumber: '001/OPV-PPMI/06-2026' },
+        { voucherNumber: '003/OPV-PPMI/06-2026' },
+      ]);
+      await expect(service.generateNumber(june, 'OPERATIONAL')).resolves.toBe(
+        '004/OPV-PPMI/06-2026',
+      );
+    });
+
+    it('keeps the Payment Voucher series for premium and general vouchers', async () => {
+      await expect(
+        service.generateNumber(june, 'PREMIUM_INSURED'),
+      ).resolves.toBe('001/PV-PPMI/06/2026');
+    });
+
+    it('creates an OPERATIONAL draft in Rupiah with an OPV number', async () => {
+      const created = await service.create(
+        {
+          type: 'OPERATIONAL',
+          voucherDate: june,
+          amount: '3000000',
+          description: 'Pembelian kabel listrik dan lampu',
+        },
+        maker,
+      );
+
+      expect(createdData()).toMatchObject({
+        voucherNumber: '001/OPV-PPMI/06-2026',
+        type: 'OPERATIONAL',
+        status: 'DRAFT',
+        currency: 'IDR',
+        amount: '3000000.00',
+        payee: null,
+        dueDate: null,
+        signedByName: 'Finance Staff',
+      });
+      expect(created.amountInWords).toBe('Three million Indonesian Rupiah.');
+    });
+
+    it('creates a PETTY_CASH draft with a FIN number', async () => {
+      await service.create(
+        {
+          type: 'PETTY_CASH',
+          voucherDate: new Date('2026-06-12T00:00:00.000Z'),
+          amount: '3000000',
+          description: 'Pengajuan Petty Cash weekly (tgl. 12 - 26 Juni 2026)',
+        },
+        maker,
+      );
+      expect(createdData().voucherNumber).toBe('001/FIN-PPMI/06-2026');
+    });
+
+    it.each(['OPERATIONAL', 'PETTY_CASH'] as const)(
+      'requires a description and refuses links and a due date on %s',
+      async (type) => {
+        await expect(
+          service.create({ type, amount: '1000' }, maker),
+        ).rejects.toThrow(`description is required for ${type} vouchers`);
+        await expect(
+          service.create(
+            { type, amount: '1000', description: 'x', invoiceId: 'inv-1' },
+            maker,
+          ),
+        ).rejects.toThrow(`invoiceId is not allowed for ${type} vouchers`);
+        await expect(
+          service.create(
+            { type, amount: '1000', description: 'x', dueDate: june },
+            maker,
+          ),
+        ).rejects.toThrow('Only GENERAL vouchers can have a due date');
+        expect(prismaMock.voucher.create).not.toHaveBeenCalled();
+      },
+    );
+
+    it('refuses to move a voucher to another number series', async () => {
+      prismaMock.voucher.findFirst.mockResolvedValue(voucher());
+      await expect(
+        service.update('v-1', { type: 'OPERATIONAL' }, maker),
+      ).rejects.toThrow(
+        'A GENERAL voucher cannot become OPERATIONAL: they use different number series, so create a new voucher',
+      );
+      expect(prismaMock.voucher.updateMany).not.toHaveBeenCalled();
+    });
+
+    it.each(['OPERATIONAL', 'PETTY_CASH'])(
+      'marks an approved %s voucher as paid',
+      async (type) => {
+        const paidAt = new Date('2026-06-27T00:00:00.000Z');
+        prismaMock.voucher.findFirst.mockResolvedValue(
+          voucher({ type, status: 'APPROVED' }),
+        );
+        await service.markPaid('v-1', { paidAt }, maker);
+        expect(updateData().data).toEqual({ paidAt });
+      },
+    );
   });
 
   describe('list and detail', () => {

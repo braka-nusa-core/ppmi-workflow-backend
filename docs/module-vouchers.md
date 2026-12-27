@@ -7,9 +7,11 @@ Modul ini mencatat voucher pembayaran yang dibuat Finance dan disetujui Direktur
 | `PREMIUM_INSURED` | Payment Voucher premi dari tertanggung (klien membayar PPMI). | `invoiceId` wajib, `incomingPaymentId` opsional. |
 | `PREMIUM_INSURANCE` | Payment Voucher premi ke asuransi (PPMI membayar insurer). | `outgoingPaymentId` wajib, `outgoingInstallmentId` opsional. |
 | `GENERAL` | General Payment: semua pembayaran perusahaan lain (biaya gedung, iuran club, kewajiban lain). | Tidak boleh ada tautan. Satu-satunya jenis yang boleh punya `dueDate`. |
+| `OPERATIONAL` | Operational Voucher: pembelian kebutuhan kantor. | Tidak boleh ada tautan. `description` wajib. |
+| `PETTY_CASH` | Petty Cash: pengisian kas kecil per periode. Periode ditulis di `description`. | Tidak boleh ada tautan. `description` wajib. |
 
 ```
-DRAFT -> WAITING_APPROVAL -> APPROVED -> (GENERAL saja) mark-paid
+DRAFT -> WAITING_APPROVAL -> APPROVED -> (GENERAL, OPERATIONAL, PETTY_CASH) mark-paid
   ^             |
   |             +-> REJECTED -> (ubah) -> WAITING_APPROVAL
   +-- ubah / hapus (DRAFT, REJECTED)
@@ -22,15 +24,15 @@ DRAFT -> WAITING_APPROVAL -> APPROVED -> (GENERAL saja) mark-paid
 | Field | Type | Keterangan |
 | --- | --- | --- |
 | `_id` | `string` | ID voucher. |
-| `voucherNumber` | `string` | Nomor resmi Finance, unik. Format `NNN/PV-PPMI/MM/YYYY`, misalnya `037/PV-PPMI/11/2026`. |
-| `type` | `'PREMIUM_INSURED' \| 'PREMIUM_INSURANCE' \| 'GENERAL'` | Jenis voucher. |
+| `voucherNumber` | `string` | Nomor resmi Finance, unik. Formatnya mengikuti seri jenisnya (lihat "Nomor otomatis" di bagian 3), misalnya `037/PV-PPMI/11/2026` atau `001/OPV-PPMI/06-2026`. |
+| `type` | `'PREMIUM_INSURED' \| 'PREMIUM_INSURANCE' \| 'GENERAL' \| 'OPERATIONAL' \| 'PETTY_CASH'` | Jenis voucher. |
 | `status` | `'DRAFT' \| 'WAITING_APPROVAL' \| 'APPROVED' \| 'REJECTED'` | Status. |
 | `voucherDate` | `string (ISO)` | Tanggal voucher. Menentukan bulan nomor. |
 | `dueDate` | `string \| null` | Jatuh tempo, hanya `GENERAL`. |
 | `currency` | `'IDR' \| 'USD'` | Mata uang. |
 | `amount` | `string` (decimal) | Nominal, > 0, maksimal 2 desimal. |
 | `amountInWords` | `string` | Terbilang bahasa Inggris, sama dengan invoice. Dihitung ulang setiap create/update. |
-| `description` | `string \| null` | Keterangan. Wajib untuk `GENERAL`. |
+| `description` | `string \| null` | Keterangan. Wajib untuk `GENERAL`, `OPERATIONAL`, dan `PETTY_CASH`. |
 | `payee` | `string \| null` | Penerima/pembayar. Wajib untuk `GENERAL`. |
 | `bankId`, `bankName`, `bankAccountName`, `bankAccountNumber` | `string \| null` | "Name Bank Of Account": bank perusahaan dari master Bank, disalin saat dipilih. |
 | `invoiceId`, `incomingPaymentId`, `outgoingPaymentId`, `outgoingInstallmentId` | `string \| null` | Tautan sesuai `type`. Tautan yang tidak dipakai jenisnya selalu `null`. |
@@ -40,7 +42,7 @@ DRAFT -> WAITING_APPROVAL -> APPROVED -> (GENERAL saja) mark-paid
 | `submittedAt` | `string \| null` | Waktu terakhir diajukan. |
 | `approvedById`, `approvedByName`, `approvedAt` | `string \| null` | Direktur yang menyetujui. |
 | `rejectionNotes` | `string \| null` | Alasan penolakan terakhir. Dikosongkan saat diajukan ulang. |
-| `paidAt` | `string \| null` | Tanggal dibayar (hanya `GENERAL`). |
+| `paidAt` | `string \| null` | Tanggal dibayar (`GENERAL`, `OPERATIONAL`, `PETTY_CASH`). |
 
 Detail dan daftar juga berisi ringkasan tautan:
 
@@ -92,14 +94,14 @@ Detail dan daftar juga berisi ringkasan tautan:
 
 | Field | Wajib | Aturan |
 | --- | --- | --- |
-| `type` | ya | `PREMIUM_INSURED`, `PREMIUM_INSURANCE`, `GENERAL`. |
+| `type` | ya | `PREMIUM_INSURED`, `PREMIUM_INSURANCE`, `GENERAL`, `OPERATIONAL`, `PETTY_CASH`. |
 | `voucherNumber` | tidak | Bila diisi dipakai apa adanya; bila sudah dipakai: `400 Voucher number is already used`. Bila kosong dibuat otomatis. |
 | `voucherDate` | tidak | Default hari ini (Asia/Jakarta). |
 | `dueDate` | tidak | Hanya `GENERAL`; jenis lain: `400 Only GENERAL vouchers can have a due date`. |
-| `currency` | tergantung | `IDR`/`USD`. Default dari tautan (lihat di bawah). Wajib untuk `GENERAL`. |
-| `amount` | tergantung | String/number, > 0, maksimal 2 desimal. Default dari tautan. Wajib untuk `GENERAL`. |
+| `currency` | tergantung | `IDR`/`USD`. Default dari tautan (lihat di bawah). Wajib untuk `GENERAL`. Default `IDR` untuk `OPERATIONAL` dan `PETTY_CASH`. |
+| `amount` | tergantung | String/number, > 0, maksimal 2 desimal. Default dari tautan. Wajib untuk `GENERAL`, `OPERATIONAL`, dan `PETTY_CASH`. |
 | `payee` | tergantung | Wajib untuk `GENERAL`. Default dari tautan. |
-| `description` | tergantung | Wajib untuk `GENERAL`. |
+| `description` | tergantung | Wajib untuk `GENERAL`, `OPERATIONAL`, dan `PETTY_CASH`. |
 | `bankId` | tidak | Harus bank yang ada (`400 Bank not found`). Nama dan rekening disalin. |
 | `invoiceId`, `incomingPaymentId` | tergantung | Hanya `PREMIUM_INSURED`. |
 | `outgoingPaymentId`, `outgoingInstallmentId` | tergantung | Hanya `PREMIUM_INSURANCE`. |
@@ -115,9 +117,17 @@ Detail dan daftar juga berisi ringkasan tautan:
 
 `incomingPaymentId` harus milik invoice yang sama, `outgoingInstallmentId` harus milik outgoing payment yang sama.
 
-**Nomor otomatis:** `NNN/PV-PPMI/MM/YYYY` menurut bulan `voucherDate`. Satu urutan untuk semua jenis voucher, mulai `001` setiap bulan, voucher yang dihapus tetap dihitung. Bila nomor bentrok karena dibuat bersamaan, nomor berikutnya dicoba lagi sampai 3 kali.
+**Nomor otomatis** menurut bulan `voucherDate`, mulai `001` setiap bulan. Ada tiga seri, masing-masing dengan urutannya sendiri:
 
-**`PATCH /vouchers/:id`:** semua field opsional dengan aturan yang sama. Hanya status `DRAFT` atau `REJECTED`. Voucher `REJECTED` yang diubah tetap `REJECTED` sampai diajukan ulang. Bila `type` atau tautan berubah dan `amount`/`currency`/`payee` tidak dikirim, nilainya diisi ulang dari tautan baru. Tautan atau `dueDate` lama yang tidak cocok dengan jenis baru dikosongkan otomatis. `voucherDate` yang diubah tidak mengubah nomor.
+| Seri | Jenis | Format | Contoh |
+| --- | --- | --- | --- |
+| Payment Voucher | `PREMIUM_INSURED`, `PREMIUM_INSURANCE`, `GENERAL` | `NNN/PV-PPMI/MM/YYYY` | `037/PV-PPMI/11/2026` |
+| Operational Voucher | `OPERATIONAL` | `NNN/OPV-PPMI/MM-YYYY` | `001/OPV-PPMI/06-2026` |
+| Petty Cash | `PETTY_CASH` | `NNN/FIN-PPMI/MM-YYYY` | `001/FIN-PPMI/06-2026` |
+
+Semua nomor yang cocok dengan format seri ikut dihitung, termasuk voucher yang dihapus dan nomor yang diketik manual di voucher `GENERAL` sebelum jenis `OPERATIONAL` dan `PETTY_CASH` ada. Bila nomor bentrok karena dibuat bersamaan, nomor berikutnya dicoba lagi sampai 3 kali.
+
+**`PATCH /vouchers/:id`:** semua field opsional dengan aturan yang sama. Hanya status `DRAFT` atau `REJECTED`. Voucher `REJECTED` yang diubah tetap `REJECTED` sampai diajukan ulang. Bila `type` atau tautan berubah dan `amount`/`currency`/`payee` tidak dikirim, nilainya diisi ulang dari tautan baru. Tautan atau `dueDate` lama yang tidak cocok dengan jenis baru dikosongkan otomatis. `voucherDate` yang diubah tidak mengubah nomor. `type` hanya boleh berganti di dalam seri nomor yang sama; misalnya `GENERAL` ke `OPERATIONAL` ditolak dengan `400 A GENERAL voucher cannot become OPERATIONAL: they use different number series, so create a new voucher`.
 
 ## 4. Alur status
 
@@ -127,7 +137,7 @@ Detail dan daftar juga berisi ringkasan tautan:
 | `submit` | `DRAFT`, `REJECTED` | `WAITING_APPROVAL` | Mengisi `submittedAt`, mengosongkan `rejectionNotes`. |
 | `approve` | `WAITING_APPROVAL` | `APPROVED` | Mengisi `approvedById`, `approvedByName`, `approvedAt`. Pembuat voucher tidak boleh menyetujui sendiri (`403`), kecuali SUPERADMIN. |
 | `reject` | `WAITING_APPROVAL` | `REJECTED` | Body `{ "notes": "..." }` wajib. |
-| `mark-paid` | `APPROVED` (`GENERAL`) | sama | Body `{ "paidAt": "2026-12-01" }`. Hanya sekali. |
+| `mark-paid` | `APPROVED` (`GENERAL`, `OPERATIONAL`, `PETTY_CASH`) | sama | Body `{ "paidAt": "2026-12-01" }`. Hanya sekali. Jenis lain: `400 Only GENERAL, OPERATIONAL and PETTY_CASH vouchers can be marked as paid`. |
 
 Setiap perubahan memakai `updateMany` yang dijaga status lama. Bila voucher berubah bersamaan: `400 Voucher changed concurrently; retry the request`. Voucher tidak ditemukan atau sudah dihapus: `404 Voucher not found`.
 

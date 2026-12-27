@@ -174,7 +174,7 @@ Uang yang benar-benar bergerak dalam rentang tanggal, dikelompokkan per minggu a
 | --- | --- | --- | --- |
 | `incoming` | `IncomingPayment` berstatus `PAID`, tidak dihapus, invoicenya tidak dihapus | `paymentDate` | Mata uang pembayaran, jika kosong mata uang invoice |
 | `outgoing` | `OutgoingInstallment` yang sudah dibayar (`paymentDate` terisi), tidak dihapus, outgoing payment tidak dihapus | `paymentDate` | Mata uang outgoing payment, jika kosong `IDR` |
-| `general` | Voucher `GENERAL` yang tidak dihapus dengan `paidAt` terisi | `paidAt` | Mata uang voucher |
+| `general` | Voucher `GENERAL`, `OPERATIONAL`, dan `PETTY_CASH` yang tidak dihapus dengan `paidAt` terisi | `paidAt` | Mata uang voucher |
 
 Pembayaran yang di-refund (`REFUNDED`) tidak dihitung di `incoming`.
 

@@ -235,6 +235,8 @@ enum VoucherType {
   PREMIUM_INSURED
   PREMIUM_INSURANCE
   GENERAL
+  OPERATIONAL
+  PETTY_CASH
 }
 
 enum VoucherStatus {
